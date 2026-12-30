@@ -103,14 +103,14 @@ export class TileStore {
     const blob = await response.blob();
     if (cache) {
       cache.put(url, new Response(blob, { headers: { [SAVED_AT]: String(Date.now()) } })).catch(() => {});   // 空き容量がなければ保存しない
-      if (++this.#saves % 200 === 0) trim(cache);
+      if (this.#saves++ % 200 === 0) trim(cache);      // はじめの1枚でも見る（少しずつ使う人でも、たまり続けないように）
     }
     return blob;
   }
 }
 
-/** 保存した枚数が上限を超えたら、古いものから消す */
+/** 保存した枚数が上限を超えたら、古いものから消す（空き容量は、同じ公開先のほかのアプリと分け合っているため、使いすぎない） */
 async function trim(cache) {
   const keys = await cache.keys();
-  if (keys.length > CACHE_LIMIT) await Promise.all(keys.slice(0, CACHE_TRIM).map((key) => cache.delete(key)));
+  if (keys.length > CACHE_LIMIT) await Promise.all(keys.slice(0, keys.length - CACHE_LIMIT + CACHE_TRIM).map((key) => cache.delete(key)));
 }

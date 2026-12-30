@@ -68,7 +68,7 @@ self.addEventListener('activate', (event) => {
 
 self.addEventListener('fetch', (event) => {
   const { request } = event;
-  if (request.method !== 'GET' || new URL(request.url).origin !== self.location.origin) return;
+  if (request.method !== 'GET' || !request.url.startsWith(self.registration.scope)) return;      // YGIS のフォルダの中だけを受け持つ（ほかのアプリやほかの配信元のものは、通すだけ）
   event.respondWith(respond(request));
   if (request.mode === 'navigate') event.waitUntil(refill());
 });
