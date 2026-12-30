@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>YGIS（ワイジス）— 2D/3D 地形解析 GIS</title>
+<meta name="description" content="0.5 m メッシュの DEM に、樹冠高・写真・地図・シェイプファイルを重ね、平面図と立体で見て、測って、描く地形解析 GIS。森林調査・林業・治山の実務向け。開いたデータは外部に送信しません。">
+<meta name="theme-color" content="#f0f0f0">
+<link rel="manifest" href="./manifest.json">
+<script>
+  // Mac の Dock では、絵が小さく出るので、「Y」の大きいアイコンのほうを使う（ほかの機械は、丸く切り取られても欠けない絵）
+  if (navigator.userAgent.includes('Macintosh')) document.querySelector('link[rel=manifest]').href = './manifest-mac.json';
+</script>
+<link rel="icon" href="./icons/icon.svg?v=3" type="image/svg+xml">
+<link rel="apple-touch-icon" href="./icons/apple-touch-icon.png?v=3">
+<link rel="stylesheet" href="./css/base.css">
+<link rel="stylesheet" href="./css/layout.css">
+<link rel="stylesheet" href="./css/docks.css">
+<link rel="stylesheet" href="./css/panels.css">
+<link rel="stylesheet" href="./css/sheet.css">
+<link rel="stylesheet" href="./css/splash.css">
+</head>
+<body>
+
+<div id="splash"><div class="splash-card"><img src="./assets/splash.jpg" alt="YGIS" width="1200" height="480" fetchpriority="high"><span class="splash-bar"></span></div></div>
+<script src="./js/splash.js"></script>
+
+<header>
+  <div class="menu-row">
+    <h1 class="brand"><img src="./icons/logo.svg" alt="" width="20" height="20">YGIS<small>by YAGU-LAB</small></h1>
+    <nav id="menubar" aria-label="メニュー"></nav>
+    <span id="projectName"></span>
+    <span id="version"></span>
+  </div>
+  <div class="tool-row">
+    <div id="toolbars" aria-label="ツールバー"></div>
+    <button id="modeSwitch" type="button" data-mode="2d" disabled><span class="face face-2d">2D</span><span class="swap"></span><span class="face face-3d">3D</span></button>
+  </div>
+</header>
+
+<main id="main">
+  <div id="center">
+    <div id="places" role="tablist" aria-label="マップとレイアウト"></div>
+    <div id="map" aria-label="地図">
+      <div id="layout" aria-label="印刷レイアウト" hidden></div>
+      <div id="messages"></div>
+
+      <div id="welcome"><button id="welcomeSample" type="button">サンプルデータ（2D ⇄ 3D）を開く</button></div>
+
+      <div class="map-tools">
+        <div id="editingMark" hidden></div>
+        <button id="compass" type="button" hidden>
+          <svg id="compassNeedle" viewBox="0 0 40 40" aria-hidden="true"><path class="needle-n" d="M20 5l6 16h-12z"/><path class="needle-s" d="M20 37l6-16h-12z"/><text x="20" y="19.5">N</text></svg>
+        </button>
+        <div id="relief" title="3D の高さの強調" hidden></div>
+        <div id="toolCard" hidden></div>
+      </div>
+
+      <div id="scaleBar" hidden><span id="scaleBarText"></span><span id="scaleBarLine"></span></div>
+      <div id="credit"></div>
+      <div id="dropHint">ここにドロップして読み込み</div>
+      <div id="fatal" hidden><h2>YGIS を表示できません</h2><p id="fatalText"></p></div>
+    </div>
+  </div>
+</main>
+
+<footer id="statusbar">
+  <span id="stHint"></span>
+  <span id="progress" hidden><span id="progressText"></span><progress id="progressBar" max="1" value="0"></progress><button id="progressCancel" type="button">中止</button></span>
+  <button id="stCoordinates" type="button"><span id="stFirst"></span><span id="stSecond"></span></button>
+  <span id="stElevationCell" class="cell"><span class="cell-name">標高 Z</span><span id="stElevation"></span></span>
+  <span id="stSlopeCell" class="cell"><span class="cell-name">傾斜</span><span id="stSlope"></span></span>
+  <span id="stTreeCell" class="cell" hidden><span class="cell-name">樹高</span><span id="stTree"></span></span>
+  <label class="cell"><span class="cell-name">縮尺</span><input id="stScale" type="text" inputmode="numeric" autocomplete="off" title="縮尺（例：1000）"></label>
+  <button id="stCrs" class="cell" type="button"></button>
+  <span id="stMode" class="cell"></span>
+</footer>
+
+<script>
+  if (location.protocol === 'file:') {
+    document.getElementById('fatal').hidden = false;
+    document.getElementById('fatalText').textContent = 'index.html を直接開くと動きません。「開発用」フォルダの「YGISを起動.command」をダブルクリックするか、公開したページの URL から開いてください。';
+  }
+</script>
+<script src="./js/version.js"></script>
+<script src="./lib/proj4.js"></script>
+<script type="module" src="./js/main.js"></script>
+</body>
+</html>

@@ -1,0 +1,19 @@
+# ここに書いたものは、手元だけに置き、GitHub には公開しない（アプリの動作には使わないもの）
+.DS_Store
+*.log
+
+# 開発用のメモ・指示書・起動用のしくみ
+アプリ変更メモ.md
+CLAUDE.md
+.claude/
+開発用/
+
+# アイコンの原稿（Illustrator）
+icons/icon_edit.ai
+*.ai
+
+# 取扱説明書の原稿と画像（WordPress に載せるもの）
+manual-screenshots/
+manual-screenshots-self/
+YGIS_Manual_*
+取扱説明書_作成用/

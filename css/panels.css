@@ -1,0 +1,262 @@
+/* パネルの中身：ブラウザ・レイヤ・プロパティ・属性テーブル・断面図 */
+
+/* 木の形の一覧（ブラウザ・プロセッシングツールボックス） */
+.tree { flex: 1; min-height: 0; padding: 3px 0; overflow: auto; background: var(--field); outline: 0; }
+.tree-row { display: flex; align-items: center; gap: 5px; padding: 2px 6px; }
+.tree-row:hover { background: var(--hover); }
+.tree-row.selected { background: var(--select); }
+.tree-row.disabled { color: #9a9f9c; }
+.tree-row.disabled > .icon { opacity: .5; }
+.tree-row > .twisty { flex: none; width: 16px; height: 16px; }
+.tree-note { flex: none; }
+.tree-filter { flex: none; margin: 4px 6px; }
+[data-panel=browser] { position: relative; }
+.dropping [data-panel=browser]::after { content: 'フォルダをここに落とすと、「お気に入り」に登録'; position: absolute; inset: auto 6px 6px; padding: 10px; border: 2px dashed var(--accent); border-radius: 8px; background: rgb(220 236 250 / .92); color: var(--accent-dark); font-size: var(--small); font-weight: bold; text-align: center; pointer-events: none; }
+
+/* レイヤの一覧 */
+.layers { flex: 1; min-height: 0; overflow: auto; padding: 3px 0; background: var(--field); }
+.layer { border-block: 1px solid transparent; }
+.layer.drop-above { box-shadow: 0 -2px 0 var(--accent); }
+.layer.drop-below { box-shadow: 0 2px 0 var(--accent); }
+.layer.drop-inside > .layer-title { background: var(--hover); outline: 2px solid var(--accent); outline-offset: -2px; }
+.layer-title { display: flex; align-items: center; gap: 5px; min-height: 25px; padding: 1px 6px 1px 4px; cursor: default; }
+.layer-title > .twisty { flex: none; width: 16px; }
+.layer-title:hover { background: var(--hover); }
+.layer.selected > .layer-title { background: var(--select); }
+.layer-name { flex: 1; min-width: 0; }
+.layer.active > .layer-title .layer-name { text-decoration: underline; text-underline-offset: 3px; }      /* いくつも選んでいるとき、編集や属性テーブルの対象になる1つ */
+.drag-badge { position: fixed; top: -100px; left: 0; padding: 4px 10px; border: 1px solid var(--accent); border-radius: 4px; background: var(--select); font-size: var(--small); }
+.hidden-layer > .layer-title .layer-name, .missing-layer > .layer-title .layer-name { color: var(--sub); }
+.layer-mark, .layer-state { display: inline-flex; flex: none; align-items: center; }
+.layer-state:empty { display: none; }
+.layer-state .icon { width: 15px; height: 15px; }
+.layer-title input { margin: 0; }
+.layer-title .icon-button { visibility: hidden; }
+.layer-title:hover .icon-button, .layer.selected > .layer-title .icon-button, .layer-title:focus-within .icon-button { visibility: visible; }
+.twisty { display: inline-flex; padding: 0; border: 0; background: none !important; }
+.twisty:disabled { visibility: hidden; }
+.twisty .icon { width: 16px; height: 16px; transform: rotate(90deg); transition: transform .15s; }
+.collapsed > * > .twisty .icon { transform: none; }
+.crs-guess { flex: none; width: 17px; height: 17px; padding: 0; border-color: var(--highlight); border-radius: 50%; color: var(--highlight); font-size: var(--small); font-weight: bold; line-height: 1; }
+.layers .collapsed > :not(.layer-title) { display: none; }
+.group > .layer-title .layer-name { font-weight: bold; }
+.group-children { margin-left: 13px; border-left: 1px solid var(--line); }
+.group-empty { padding: 3px 12px; }
+.legend { display: flex; gap: 8px; height: 66px; padding: 2px 12px 6px 44px; font-size: var(--small); }
+.legend-classes { display: grid; gap: 1px; padding: 1px 12px 6px 44px; font-size: var(--small); line-height: 17px; white-space: nowrap; }
+.legend-classes li { display: flex; align-items: center; gap: 8px; }
+.legend-color { flex: none; width: 24px; height: 14px; border: 1px solid var(--line); }
+.legend-mark { box-sizing: border-box; flex: none; width: 24px; height: 14px; }
+.legend-mark.point { width: 14px; margin: 0 5px; border-radius: 50%; box-shadow: 0 0 0 1px var(--line); }
+.legend-bar { width: 18px; border: 1px solid var(--line); }
+.legend-labels { display: flex; flex-direction: column; justify-content: space-between; line-height: 1.2; white-space: nowrap; }
+.legend-notes { display: flex; flex-direction: column; justify-content: center; white-space: nowrap; }
+
+/* プロパティ */
+.properties { display: flex; flex-direction: column; flex: 1; min-height: 0; }
+/* 見出しのタブ：パネルを細くしても、名前が切れないよう、幅に合わせて文字とすき間を小さくする */
+.tabs { display: flex; flex: none; padding: 5px 5px 0; border-bottom: 1px solid var(--line); container-type: inline-size; }
+.tabs button { margin-bottom: -1px; padding-inline: clamp(3px, 2.6cqi, 10px); font-size: clamp(9.5px, 4.4cqi, var(--normal)); white-space: nowrap; border-color: transparent; border-radius: 4px 4px 0 0; background: none; }
+.tabs button[aria-selected=true] { border-color: var(--line); border-bottom-color: var(--panel); background: var(--panel); font-weight: bold; }
+.property-body { display: grid; flex: 1; align-content: start; gap: 10px; min-height: 0; padding: 10px; overflow: auto; }
+
+.segmented { display: flex; }
+.segmented button { flex: 1 1 auto; padding: 4px 5px; border-radius: 0; white-space: nowrap; }
+.segmented button + button { border-left: 0; }
+.segmented button:first-child { border-radius: 4px 0 0 4px; }
+.segmented button:last-child { border-radius: 0 4px 4px 0; }
+/* 設定欄の切り替えボタン：パネルを細くしても、文字が折り返したり切れたりしないよう、幅に合わせて文字を小さくする */
+:is(.property-body, .property-form) .segmented { container-type: inline-size; }
+:is(.property-body, .property-form) .segmented button { padding: 5px 3px; font-size: clamp(11px, 6.4cqi, var(--normal)); }
+.segmented button[aria-pressed=true] { background: var(--accent); border-color: var(--accent); color: #fff; }
+
+fieldset { display: grid; gap: 8px; min-width: 0; margin: 0; padding: 6px 10px 10px; border: 1px solid var(--line); border-radius: 6px; }
+fieldset:disabled { opacity: .45; }
+fieldset.plain { padding: 0; border: 0; border-radius: 0; }
+fieldset:disabled fieldset { opacity: 1; }
+legend { padding: 0 4px; font-size: var(--small); color: var(--accent-dark); }
+
+/* スタイルファイルの3つのボタン：いつも、同じ幅・同じ高さで横に並べる。細いときは、3つとも、名前を同じ所で折り返す */
+.style-files { padding: 4px 8px 8px; }
+.style-buttons { container-type: inline-size; }
+.style-buttons > div { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; }
+.style-buttons button { padding: 5px 2px; font-size: clamp(11px, 3.2cqi, var(--small)); line-height: 1.4; text-align: center; white-space: nowrap; }
+.style-buttons small { display: block; color: var(--sub); font-size: .92em; }
+@container (max-width: 345px) {
+  .style-buttons button { padding-inline: 0; font-size: clamp(8px, 4.7cqi, var(--small)); }
+  .style-buttons span { display: block; }
+}
+
+.field { display: grid; grid-template-columns: minmax(0, 1fr); gap: 3px; }
+.check { display: flex; align-items: center; gap: 6px; }
+.check input { margin: 0; }
+.with-info { display: flex; align-items: center; }
+.named-select { display: grid; grid-template-columns: minmax(4em, auto) minmax(0, 1fr); align-items: center; gap: 8px; }
+.count-row { grid-template-columns: 4em 4.2em 1fr; }
+:is(.count-row, .number-row, .amount) input::-webkit-inner-spin-button { opacity: 1; }      /* 増減の矢印を、いつも出しておく */
+.ramp-preview { height: 10px; border: 1px solid var(--line); }
+.pair { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 6px; }
+.buttons { display: flex; flex-wrap: wrap; gap: 4px; }
+.buttons button { flex: 1; padding: 3px 6px; font-size: var(--small); white-space: nowrap; }
+.slider { display: grid; flex: 1; grid-template-columns: 6.2em 1fr 3.8em; align-items: center; gap: 8px; min-width: 0; }
+.slider output { text-align: right; white-space: nowrap; }
+.slider.nudged { grid-template-columns: 6.2em auto 1fr auto; gap: 4px; }
+.nudge { width: 20px; padding: 0; border: 0; background: none; font-weight: bold; line-height: 20px; }
+
+/* 値の単位と小数桁数（狭ければ、2行に折り返す） */
+.number-row { display: flex; flex-wrap: wrap; align-items: center; gap: 5px 12px; }
+.number-row label { display: flex; align-items: center; gap: 8px; white-space: nowrap; }
+.number-row input { width: 4.2em; }
+
+/* 階級区分：1行に、色・値の範囲・単位 */
+.class-list { display: grid; gap: 3px; }
+.class-list li { display: grid; grid-template-columns: 38px minmax(4.6em, 1fr) 6em minmax(1em, auto); align-items: center; gap: 6px; }
+.class-unit { max-width: 5em; }
+.class-list .color-button { width: 38px; }
+.class-from { text-align: right; white-space: nowrap; }
+
+/* 並べ替えられる一覧（カテゴリの色・レイアウトのパーツ・凡例のレイヤ）：行の左端に、つまみ */
+.sort-list { max-height: 260px; overflow: auto; border: 1px solid var(--line-soft); background: var(--field); }
+.sort-list li { display: grid; align-items: center; gap: 7px; padding: 2px 6px 2px 4px; }
+.sort-list li:hover { background: var(--hover); }
+.sort-list li[aria-selected=true] { background: var(--select); }
+.sort-list li.dragged { opacity: .45; }
+.sort-list li.drop-line { display: block; position: relative; height: 0; padding: 0; }
+.sort-list input[type=checkbox] { margin: 0; }
+.drop-line::after { content: ''; position: absolute; z-index: 1; inset: -1.5px 0 auto; height: 3px; background: var(--accent); }
+.sort-grip { align-self: stretch; margin: 2px 0; background: radial-gradient(circle, #a3a8a5 1px, transparent 1.4px) 0 0 / 4.5px 4px; cursor: grab; touch-action: none; }
+.sort-list .fixed .sort-grip { visibility: hidden; }
+
+/* カテゴリ色：並べ替えのボタンと、1行に、つまみ・色・値・数 */
+.category-box { display: grid; gap: 5px; }
+.category-list li { grid-template-columns: 9px 34px minmax(0, 1fr) auto; }
+.category-list .color-button { width: 34px; height: 21px; }
+
+.label-parts { container-type: inline-size; }
+@container (max-width: 250px) {        /* 細いときは、スライダーを、名前と値の下に置く */
+  .label-parts .slider { grid-template-columns: 1fr auto; gap: 2px; }
+  .label-parts .slider input { grid-area: 2 / 1 / 3 / 3; }
+}
+
+.color-field { display: flex; align-items: center; justify-content: space-between; min-height: 24px; }
+
+/* 「塗り」（左）と「線」（右）の2列。パネルが細いときは、縦に並べる */
+.paint-columns { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 112px), 1fr)); gap: 8px; }
+.paint-columns fieldset { align-content: start; gap: 6px; padding: 4px 8px 8px; }
+.paint-columns .plain { padding: 0; }
+.paint-columns .slider { grid-template-columns: 1fr auto; gap: 2px; }
+.paint-columns .slider input { grid-area: 2 / 1 / 3 / 3; }
+.kind-field { display: grid; grid-template-columns: 6.2em minmax(0, 1fr); align-items: center; gap: 8px; }
+
+/* 水流・集水域解析：パネルを細くしても、中身が枠からはみ出さないよう、欄を縮め、入りきらないものは折り返す */
+.hydrology { container-type: inline-size; }
+:is(.hydrology, .hydrology fieldset) { grid-template-columns: minmax(0, 1fr); }
+.hydrology select { min-width: 0; text-overflow: ellipsis; }
+.hydrology .check { min-width: 0; }
+.hydrology .check input { flex: none; }
+.hydrology .buttons button { justify-content: center; min-width: 0; padding: 6px 8px; font-size: var(--normal); line-height: 1.3; white-space: normal; }
+/* 文字の間に、数の欄を置いた行 */
+.amount { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; min-width: 0; }
+.measure { display: inline-flex; align-items: center; gap: 6px; min-width: 0; white-space: nowrap; }
+.amount input[type=number] { width: 5.4em; min-width: 0; }
+.amount input[list] { width: 6.4em; }          /* 候補を開く矢印の分だけ、広くする */
+.pair-row { display: flex; flex-wrap: wrap; gap: 6px 14px; }
+@container (max-width: 235px) {
+  .hydrology .named-select { grid-template-columns: minmax(0, 1fr); gap: 3px; }
+}
+
+/* DCM の「森の立体化」：入・切のスイッチと、2つのスライダー */
+.stand-card { gap: 4px; padding: 6px 10px; border-color: var(--icon-green); border-radius: 8px; background: #f0f8ec; }
+.stand-switch { display: flex; align-items: center; gap: 10px; }
+.stand-switch strong { flex: 1; }
+.stand-switch output { width: 2.4em; font-weight: bold; white-space: nowrap; }
+.stand-card .slider { grid-template-columns: 7em 1fr auto; }
+.stand-card .nudged { grid-template-columns: 7em auto 1fr auto; }
+.switch { appearance: none; position: relative; flex: none; width: 42px; height: 24px; margin: 0; border-radius: 12px; background: #b4bab7; cursor: pointer; transition: background .15s; }
+.switch::after { content: ''; position: absolute; top: 3px; left: 3px; width: 18px; height: 18px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgb(0 0 0 / .35); transition: transform .15s; }
+.switch:checked { background: var(--accent); }
+.switch:checked::after { transform: translateX(18px); }
+
+.info-heading { color: var(--heading); font-size: var(--normal); }
+
+/* 計測結果 */
+.swatch { display: inline-block; width: 11px; height: 11px; margin-right: 6px; border-radius: 3px; }
+.result-title { overflow-wrap: anywhere; }
+.info.measured th { width: 9em; }
+.info.measured td { font-weight: bold; }
+.with-select { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px; }
+.with-select select { padding: 0 2px; font-size: var(--small); font-weight: normal; }
+.margin { display: grid; grid-template-columns: auto 1fr 4.5em auto; align-items: center; gap: 6px; }
+
+table.info { width: 100%; border-collapse: collapse; font-size: var(--small); }
+table.info th, table.info td { padding: 4px 4px; border-bottom: 1px solid var(--line-soft); text-align: left; vertical-align: top; }
+table.info th { width: 7.5em; font-weight: normal; color: var(--sub); }
+table.info td { overflow-wrap: anywhere; -webkit-user-select: text; user-select: text; }
+
+/* 属性テーブル */
+.attribute-table, .profile { display: flex; flex: 1; flex-direction: column; min-width: 0; min-height: 0; }
+.table-scroll { flex: 1; min-height: 0; overflow: auto; background: var(--field); font-size: var(--small); }
+.table-head { position: sticky; z-index: 1; top: 0; display: flex; background: var(--chrome); box-shadow: 0 1px 0 var(--line); }
+.table-body { position: relative; }
+.table-row { position: absolute; display: flex; height: 25px; }
+.table-row:nth-child(even) { background: #f5f5f5; }
+.table-row:hover { background: var(--hover); }
+.table-row.selected { background: #fff0a0; }
+.table-number, .table-cell { flex: none; padding: 3px 7px; border: 0; border-right: 1px solid var(--line-soft); border-bottom: 1px solid var(--line-soft); border-radius: 0; text-align: left; line-height: 18px; }
+.table-number { position: sticky; z-index: 1; left: 0; width: 64px; background: var(--chrome); color: var(--sub); text-align: right; }
+.table-row.selected .table-number { background: #f3cf4a; color: var(--ink); }
+.table-head .table-cell { background: none; font-weight: bold; }
+.table-cell.right { text-align: right; }
+.table-cell.null { color: #a2a7a4; font-style: italic; }
+.table-body.editable .table-cell { cursor: text; }
+.table-cell.editing { padding: 0; overflow: visible; }
+.table-cell.editing input, .table-cell.editing select { width: 100%; height: 25px; padding: 2px 6px; border: 2px solid var(--accent); border-radius: 0; }
+
+.table-foot { display: flex; flex: none; padding: 2px 5px; border-top: 1px solid var(--line-soft); background: var(--chrome); font-size: var(--small); }
+.table-foot button { padding: 2px 8px; border-color: transparent; background: none; }
+.calculator { flex-wrap: nowrap; gap: 5px; }
+.calculator select { flex: 0 1 11em; }
+.calculator input { flex: 1; }
+
+/* 断面図 */
+.profile-readout { flex: none; padding: 3px 10px; font-size: var(--small); min-height: 25px; }
+.profile-stage { position: relative; flex: 1; min-height: 0; overflow: hidden; background: #fff; }
+.profile-stage > .small { padding: 14px 12px; }
+.profile-canvas { position: absolute; inset: 0; width: 100%; height: 100%; cursor: crosshair; touch-action: none; outline: 0; }
+
+/* 新規シェイプファイルレイヤ：保存先・ファイル名と、フィールドの一覧（見出しの行の右端は、ごみ箱のボタンの分を空ける。型によって欄が隠れても、ほかの欄の位置は動かさない） */
+.folder-row, .file-name { display: flex; align-items: center; gap: 8px; }
+.folder-row button { flex: none; }
+.folder-name { min-width: 0; }
+.field-rows { display: grid; gap: 5px; }
+.field-row { display: grid; grid-template-columns: minmax(0, 1fr) 7em 5em 5em 28px; gap: 6px; }
+.field-row > :nth-child(3) { grid-column: 3; }
+.field-row > :nth-child(4) { grid-column: 4; }
+.field-row > :nth-child(5) { grid-column: 5; }
+@media (max-width: 520px) {      /* 狭い画面では、名前を1段目に、ほかを2段目に */
+  .field-rows { gap: 10px; }
+  .field-row { grid-template-columns: 7em 1fr 1fr 28px; }
+  .field-row > :first-child { grid-column: 1 / -1; }
+  .field-row > :nth-child(3) { grid-column: 2; }
+  .field-row > :nth-child(4) { grid-column: 3; }
+  .field-row > :nth-child(5) { grid-column: 4; }
+}
+.merge-table select { width: 100%; }
+.field-sizes { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.field-sizes:not(:has(> :not([hidden]))) { display: none; }
+
+/* CSVテキストレイヤを追加：文字コードと区切り文字（横に2つ）、先頭の数行の表、座標のフィールド（X と Y の右に、入れ替えのボタン） */
+dialog.csv { width: min(640px, calc(100vw - 32px)); }
+.csv-columns { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.csv-preview { overflow: auto; border: 1px solid var(--line-soft); border-radius: 4px; background: var(--field); font-size: var(--small); }
+.csv-preview table { min-width: 100%; }
+.csv-preview :is(th, td) { width: auto; max-width: 14em; height: 25px; padding: 3px 8px; border-right: 1px solid var(--line-soft); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.csv-preview th { background: var(--chrome); color: var(--ink); font-weight: bold; }
+.csv-preview .is-axis { background: var(--hover); }
+.axis { margin-right: 5px; padding: 0 5px; border-radius: 3px; background: var(--accent); color: #fff; }
+.csv-axes { display: grid; grid-template-columns: auto minmax(0, 1fr) 28px; align-items: center; gap: 8px 10px; }
+.csv-axes > :is(label, .with-info) { grid-column: 1; }
+.csv-axes > select { grid-column: 2; }
+.csv-axes > select:nth-of-type(n + 3) { grid-column: 2 / 4; }
+.csv-swap { display: grid; grid-row: 1 / 3; grid-column: 3; place-items: center; height: 40px; padding: 0; }
+.csv-swap .icon { transform: rotate(90deg); }

@@ -1,0 +1,21 @@
+/** ブラウザパネルからドラッグしているもの（背景図の接続先・ファイル）。地図とレイヤパネルが受け取る */
+const TYPE = 'application/x-ygis-source';
+let current = null;
+
+/** begin()：ドラッグし始めたときに呼ぶ → 落とされたときの処理 add(場所)。場所は { parent, index }（地図に落としたときは null） */
+export function dragSource(node, begin) {
+  node.draggable = true;
+  node.addEventListener('dragstart', (ev) => {
+    current = begin();
+    ev.dataTransfer.setData(TYPE, '1');
+    ev.dataTransfer.effectAllowed = 'copy';
+  });
+  node.addEventListener('dragend', () => { current = null; });
+}
+
+export const hasSource = (ev) => !!current && ev.dataTransfer.types.includes(TYPE);
+
+export function takeSource(ev, place = null) {
+  ev.preventDefault();
+  current(place);
+}

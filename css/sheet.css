@@ -1,0 +1,115 @@
+/* 「マップ」「レイアウト」のタブと、印刷レイアウト */
+#places { display: flex; flex: none; gap: 2px; min-width: 0; padding: 3px 6px 0; background: var(--chrome); box-shadow: inset 0 -1px var(--line); }
+.page-tabs { display: flex; gap: 2px; min-width: 0; overflow: auto hidden; scrollbar-width: none; }
+.tab-frame { display: flex; flex: 0 1 auto; align-items: center; min-width: 78px; max-width: 250px; border: 1px solid transparent; border-radius: 5px 5px 0 0; }
+#places > .tab-frame { flex-shrink: 0; min-width: 0; }
+.tab-frame.on { flex-shrink: 0; border-color: var(--line); border-bottom-color: var(--field); background: var(--field); }
+.tab-frame:not(.on):hover { background: var(--hover); }
+.place-tab { display: flex; flex: 1; align-items: center; gap: 5px; min-width: 0; padding: 2px 3px 3px 9px; border: 0; background: none; color: var(--sub); }
+.place-tab:hover:enabled { background: none; }
+.place-tab[aria-selected=true] { color: var(--ink); font-weight: bold; }
+.place-tab:focus-visible { outline-offset: -3px; }
+.tab-tool, .tab-add { flex: none; padding: 1px; border: 0; background: none; }
+.tab-tool .icon, .tab-add .icon { display: block; width: 15px; height: 15px; }
+.tab-tool:last-child { margin-right: 3px; }
+.tab-frame:not(:has(.tab-tool)) .place-tab { padding-right: 12px; }
+.tab-add { align-self: center; padding: 2px 5px; }
+.tab-editor { width: 13em; height: 21px; min-width: 0; margin: 0 4px; padding: 0 4px; }      /* 名前を直している間も、段の高さが変わらないように、低くしておく */
+.tab-editor:focus-visible { outline-offset: -2px; }
+
+/* レイアウトを開いている間は、地図の上に重ねたものと、地図用の欄を隠す */
+.on-layout :is(#welcome, .map-tools, #scaleBar, #credit, .range-frame, .rubber-band) { visibility: hidden; }
+.on-layout :is(#modeSwitch, #stCoordinates, #stCrs, #statusbar > .cell:not(#stMode)) { display: none; }
+
+/* 名前を、アイコンの右に出すツールバー */
+.toolbar.named .tool:not(.tool-arrow) { flex-direction: row; gap: 4px; padding: 2px 7px 2px 4px; }
+.toolbar.named .tool .icon { width: 21px; height: 21px; }
+.toolbar.named .button-label { display: block; }
+.scale-field { display: inline-flex; align-items: center; margin: 0 5px; font-size: var(--small); white-space: nowrap; }
+.scale-field input { width: 84px; margin-left: 6px; border-radius: 4px 0 0 4px; }
+.scale-field button { align-self: stretch; padding: 0 6px; border-left: 0; border-radius: 0 4px 4px 0; font-size: 10px; }
+
+/* 机の上の用紙 */
+#layout { position: absolute; z-index: 3; inset: 0; overflow: hidden; background: #a3aaa7; touch-action: none; }
+.sheet-paper { position: absolute; background: #fff; box-shadow: 0 3px 16px rgb(20 30 40 / .45); }
+.sheet-border, .sheet-parts { position: absolute; inset: 0; }
+.sheet-paper svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
+.sheet-guide { fill: none; stroke: #8fb4d6; stroke-width: .3; stroke-dasharray: 2 1.5; }
+.sheet-part { position: absolute; cursor: move; }
+.sheet-part:hover { outline: 1px solid var(--select-line); }
+/* 背景を塗っていないポリゴンは、線の近くだけをつかめるようにして、内側に見えているパーツを選べるようにする */
+.sheet-part.hollow { pointer-events: none; }
+.sheet-side { position: absolute; display: none; pointer-events: auto; }
+.hollow > .sheet-side { display: block; }
+.side-n, .side-s { right: -4px; left: -4px; height: 9px; }
+.side-w, .side-e { top: -4px; bottom: -4px; width: 9px; }
+.side-n { top: -4px; }
+.side-s { bottom: -4px; }
+.side-w { left: -4px; }
+.side-e { right: -4px; }
+.sheet-map { position: absolute; inset: 0; overflow: hidden; background: #fff; }
+.sheet-map canvas { inset: auto; cursor: inherit; }
+.sheet-map p { display: grid; height: 100%; place-items: center; color: var(--sub); }
+
+/* 選んだパーツの枠と、大きさを変えるつまみ */
+.sheet-grips { position: absolute; outline: 1.5px solid #1c5fa8; pointer-events: none; }
+.sheet-grip { position: absolute; width: 11px; height: 11px; margin: -5.5px; border: 2px solid #1c5fa8; border-radius: 2px; background: #fff; pointer-events: auto; }
+.sheet-grip::after { content: ''; position: absolute; inset: -5px; }      /* つかめる所を、見た目より少し広くする */
+.grip-n, .grip-s { left: 50%; cursor: ns-resize; }
+.grip-w, .grip-e { top: 50%; cursor: ew-resize; }
+.grip-n, .grip-nw, .grip-ne { top: 0; }
+.grip-s, .grip-sw, .grip-se { top: 100%; }
+.grip-w, .grip-nw, .grip-sw { left: 0; }
+.grip-e, .grip-ne, .grip-se { left: 100%; }
+.grip-nw, .grip-se { cursor: nwse-resize; }
+.grip-ne, .grip-sw { cursor: nesw-resize; }
+.sheet-line { position: absolute; right: 0; left: 0; height: 0; border-top: 1px dashed #d23b8c; pointer-events: none; }
+.sheet-line.upright { right: auto; top: 0; bottom: 0; width: 0; height: auto; border-top: 0; border-left: 1px dashed #d23b8c; }
+.sheet-editor { position: absolute; padding: 0 2px; border: 2px solid var(--accent); border-radius: 0; background: #fff; color: var(--ink); font-family: inherit; line-height: 1.4; resize: none; }
+
+/* マップフレームの中の地図を動かしている間。動かせるのは、選んでいるマップフレームだけ */
+.sheet-banner { position: absolute; top: 8px; left: 50%; display: none; align-items: center; gap: 12px; padding: 4px 6px 4px 14px; border-radius: 6px; background: var(--highlight); color: #fff; font-weight: bold; white-space: nowrap; box-shadow: var(--shadow); transform: translateX(-50%); }
+.sheet-banner button { padding: 2px 12px; color: var(--ink); font-size: var(--small); font-weight: normal; }
+.active .sheet-banner { display: flex; }
+.active .sheet-grips { outline: 3px solid var(--highlight); }
+.active .sheet-part { opacity: .5; outline: 0; pointer-events: none; }
+.active .sheet-part.moving { opacity: 1; pointer-events: auto; cursor: grab; }
+.panning .sheet-part.moving { cursor: grabbing; }
+
+.sheet-zoom { position: absolute; right: 10px; bottom: 10px; display: flex; align-items: stretch; border-radius: 4px; background: var(--field); font-size: var(--small); box-shadow: var(--shadow); }
+.sheet-zoom button { padding: 3px 9px; border: 0; }
+.sheet-zoom output { min-width: 3.6em; align-self: center; text-align: center; }
+
+/* 「プロパティ」パネルの「パーツ」 */
+textarea { min-width: 0; padding: 4px 6px; border: 1px solid var(--line); border-radius: 4px; background: var(--field); color: inherit; font: inherit; resize: vertical; -webkit-user-select: text; user-select: text; }
+.size-row { grid-template-columns: minmax(6em, auto) minmax(0, 1fr); }
+.size-row input { width: 4.6em; }
+.stack { display: grid; gap: 5px; }
+.stack .with-info > button:first-child { flex: 1; }
+.property-body .scale-field { margin: 0; font-size: inherit; }
+.property-body .scale-field input { flex: 1; }
+.part-buttons { margin-top: 4px; padding-top: 10px; border-top: 1px solid var(--line-soft); }
+.legend-layers li { grid-template-columns: 9px auto minmax(0, 1fr); }
+.mark-choices { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+.mark-choices button { padding: 6px; }
+.mark-choices svg { display: block; width: 100%; height: 46px; }
+
+/* 「パーツ一覧」パネル */
+.parts-panel { display: flex; flex: 1; flex-direction: column; gap: 6px; min-height: 0; padding: 7px; }
+.parts-panel .buttons { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); }
+.parts-panel .buttons button { grid-column: span 2; }
+.parts-panel .buttons button:nth-child(-n + 2) { grid-column: span 3; }
+.parts-panel .sort-list { flex: 1; min-height: 60px; max-height: none; }
+.part-rows li { grid-template-columns: 9px auto minmax(0, 1fr); padding-block: 3px; }
+.part-rows .icon { width: 19px; height: 19px; }
+.part-rows small { margin-left: 8px; }
+
+/* 印刷：用紙だけを、余白なしで、1ページにする（用紙の大きさは js/app/export-layout.js の @page） */
+#printSheet { display: none; }
+@media print {
+  .printing { display: block; height: auto; background: #fff; overflow: visible; }
+  .printing > :not(#printSheet) { display: none !important; }
+  .printing > #printSheet { display: block; position: relative; overflow: hidden; break-after: avoid; break-inside: avoid; }
+  #printSheet > * { position: absolute; }
+  #printSheet > svg { inset: 0; width: 100%; height: 100%; }
+}

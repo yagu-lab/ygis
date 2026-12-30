@@ -1,0 +1,32 @@
+# YGIS のスタイルファイル（レイヤの見た目の設定）。文字を直すソフトで開いて、書き換えられます。
+# データと同じフォルダに、同じ名前で置くと（例：data.shp と data.yml）、読み込むときに自動で使われます。
+app: YGIS
+format: 1
+version: "0.38"
+type: vector  # 種類：vector（点・線・面）、raster（ラスタ）
+geometry: polygon  # 図形：point（点）、line（線）、polygon（面）
+opacity: 1  # レイヤの不透明度 0〜1
+style:
+  color: "#6e6e6e"  # 線（輪郭・縁）の色
+  width: 1.5  # 線の太さ px
+  fill: true  # 中を塗るか
+  fillColor: "#d7301f"  # 塗りの色（単一色のとき）
+  fillOpacity: 0.5  # 塗りの不透明度 0〜1
+  categorized: true  # 塗り分け：true（カテゴリ色）、false（単一色）
+  categoryField: "樹種"  # カテゴリ色に使うフィールド
+  categories:  # 値ごとの色。上から順に、凡例に並ぶ
+    - value: "広葉樹"
+      color: "#ff7f00"
+    - value: "スギ"
+      color: "#33a02c"
+    - value: "ヒノキ類"
+      color: "#b2df8a"
+    - value: "タケ"
+      color: "#8a2b9f"
+    - value: "その他"
+      color: "#696969"
+  count: false  # 地物の数を出すか
+  labels: false  # ラベルを出すか
+  labelField: ""  # ラベルのフィールド
+  labelSize: 13  # ラベルの大きさ px
+  labelColor: "#1c1c1c"  # ラベルの色
