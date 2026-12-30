@@ -196,7 +196,7 @@ export class Project extends Emitter {
   /** その地点の木の高さ m（表示中の DCM・DSM から、なめらかに補間した値。立てている森を先に見る。なければ null） */
   treeAt(e, n) {
     for (const layer of this.woods) {
-      const z = layer.shown ? layer.heightAt(e, n) : null;
+      const z = layer.shown ? new Surface([layer]).heightAt(e, n) : null;
       if (z === null) continue;
       if (layer.kind === 'dcm') return z;
       const base = this.heightAt(e, n);

@@ -114,6 +114,17 @@ export class DemLayer extends LayerNode {
     return this.#cell(this.#column(e), this.#row(n));
   }
 
+  /** 値のない地点から reach m 以内に、値のあるセルがあれば、そのセルの中へ寄せた地点 [東, 北]（なければ null）。セルの境目のちょうど上の地点は、東・南側のセルに入るため */
+  inward(e, n, reach) {
+    const u = (e - this.x0) / this.rx, v = (this.y0 - n) / this.ry;
+    const besideColumn = Math.abs(u - Math.round(u)) * this.rx < reach, besideRow = Math.abs(v - Math.round(v)) * this.ry < reach;
+    if (!besideColumn && !besideRow) return null;
+    for (const x of besideColumn ? [e, e - reach, e + reach] : [e]) {
+      for (const y of besideRow ? [n, n + reach, n - reach] : [n]) if (this.valueAt(x, y) !== null) return [x, y];
+    }
+    return null;
+  }
+
   /** まわり4セルからなめらかに補間した標高（地形の表面。距離・面積の計算に使う）。なければ null */
   heightAt(e, n) {
     if (this.valueAt(e, n) === null) return null;

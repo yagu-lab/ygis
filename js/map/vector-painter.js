@@ -17,7 +17,6 @@ import { FILL_FRAGMENT, FILL_VERTEX, LINE_FRAGMENT, LINE_VERTEX, POINT_FRAGMENT,
 const MAX_PIECES = 400000;        // 3D の線を区切る数の上限
 export const LIFT_PX = 5;                // 地面に埋もれないよう、画面のこの px に当たる長さだけカメラへ寄せる
 const MARGIN = 5;                 // 面の柱を、地形の上下にはみ出させる長さ m
-const HAIR = 1e-6;                // ラスタの縁のちょうど上の点を、内側のセルに入れるためにずらす長さ m
 const PROBES = 6;                 // 面の範囲にラスタのない所がないか、縦横この数の点で調べる
 const MAJOR = 2.2;                // 計曲線の太さ（ふつうの線の何倍か）
 
@@ -140,8 +139,7 @@ export class VectorPainter {
       set.group.add(mesh);
       return mesh;
     };
-    const heightAt = (x, y) => surface.heightAt(x, y) ?? surface.heightAt(x - HAIR, y + HAIR) ?? floor;             // 東と南の縁の上の点は、そのままでは、外側のセルに入る
-    const place = (x, y) => [x - origin.e, surface ? heightAt(x, y) : 0, origin.n - y];
+    const place = (x, y) => [x - origin.e, surface ? surface.heightAt(x, y) ?? floor : 0, origin.n - y];
     if (geometry === 'point') {
       const heights = surface && heightsOf(layer);
       const placeAll = (feature) => {

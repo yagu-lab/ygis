@@ -5,6 +5,7 @@
  *  水平距離・水平面積・水平周囲長：平面直角座標の上の平面の幾何（QGIS の length($geometry)・area($geometry)・perimeter($geometry) と同じ。楕円体の計算はしない）
  *  斜距離　：線を DEM の1セルの長さ以下に区切り、区切りごとの √(水平² + 高低²) を足す
  *  斜面積　：DEM のセルの中心を結ぶ升目ごとに傾きを求め、面の中での「斜面積÷水平面積」の平均を、正確な水平面積に掛ける
+ *  　　　　　DEM の端と「値なし」の隣の、幅が半セルの帯は、標高はあっても傾きが決まらないので、すぐ内側の傾きを使う
  *  平均傾斜：セルの中心が面に入るセルの傾斜（QGIS の「傾斜」＋「ゾーン統計」の平均と同じ）
  *  DEM のない所は水平のまま数え、その割合を missing（0〜1）で返す。まったく DEM がないときは、地形の値を null にする
  */
@@ -96,24 +97,64 @@ function scanPolygon(rings, surface, effort) {
   const i0 = Math.floor((west - dem.x0) / rx - 0.5), i1 = Math.ceil((east - dem.x0) / rx - 0.5);
   const j0 = Math.floor((dem.y0 - north) / ry - 0.5), j1 = Math.ceil((dem.y0 - south) / ry - 0.5);
   const xAt = (i) => dem.x0 + (i + 0.5) * rx, yAt = (j) => dem.y0 - (j + 0.5) * ry;
-  const readRow = (j) => Float64Array.from({ length: i1 - i0 + 1 }, (_, k) => surface.heightAt(xAt(i0 + k), yAt(j)) ?? NaN);
+  const zAt = (i, j) => surface.heightAt(xAt(i), yAt(j)) ?? NaN;
+  // 標高を調べるのは、地面のある列だけ（面が地面よりずっと広いときに、速くするため）
+  const extents = surface.rasters.map((raster) => raster.extent), columnOf = (x) => Math.round((x - dem.x0) / rx);
+  const left = Math.max(i0, columnOf(Math.min(...extents.map(([x]) => x))) - 1), right = Math.min(i1, columnOf(Math.max(...extents.map(([, , x]) => x))) + 1);
+  const readRow = (j) => {
+    const row = new Float64Array(i1 - i0 + 1).fill(NaN);
+    for (let i = left; i <= right; i++) row[i - i0] = zAt(i, j);
+    return row;
+  };
+  /** 角の標高が nw・ne・sw・se の升目の、斜面積÷水平面積（標高のない角があれば NaN） */
+  const stretchOf = (nw, ne, sw, se) => {
+    const gx = (ne + se - nw - sw) / (2 * rx), gy = (sw + se - nw - ne) / (2 * ry);
+    return Math.sqrt(1 + gx * gx + gy * gy);
+  };
+  /** セル (i, j) を角に持つ4つの升目のうち、傾きの決まるものの stretchOf の平均（1つも決まらなければ NaN） */
+  const stretchAround = (i, j) => {
+    const known = [[i - 1, j - 1], [i, j - 1], [i - 1, j], [i, j]].map(([p, q]) => stretchOf(zAt(p, q), zAt(p + 1, q), zAt(p, q + 1), zAt(p + 1, q + 1))).filter((stretch) => stretch === stretch);
+    return known.length ? known.reduce((sum, stretch) => sum + stretch) / known.length : NaN;
+  };
+  /** y を通る横線の、面の中にある所を、升目ごとに visit(升目の番号 k, 始まり, 終わり) に渡す（位置は、i0 からのセルの数） */
+  const eachPart = (y, visit) => {
+    const xs = crossings(rings, y);
+    for (let c = 0; c + 1 < xs.length; c += 2) {
+      const a = (xs[c] - dem.x0) / rx - 0.5 - i0, b = (xs[c + 1] - dem.x0) / rx - 0.5 - i0;
+      for (let k = Math.floor(a); k < b; k++) visit(k, Math.max(a, k), Math.min(b, k + 1));
+    }
+  };
+  const count = (share, stretch) => {
+    tally.inside += share;
+    if (stretch === stretch) { tally.covered += share; tally.stretched += share * stretch; }
+  };
   const skip = Math.ceil((i1 - i0) * (j1 - j0) / effort);
   const lines = Math.min(16, Math.ceil(24 * ry / (north - south || ry)));    // 小さな面は、1セルの中も何本かに分けて調べる
   let upper = null, upperRow = NaN;
   for (let j = j0; j < j1; j += skip) {
     if (upperRow !== j) upper = readRow(j);
-    const lower = readRow(j + 1);
-    for (let s = 0; s < lines; s++) {
-      const xs = crossings(rings, yAt(j) - ry * (s + 0.5) / lines);
-      for (let c = 0; c + 1 < xs.length; c += 2) {
-        const a = (xs[c] - dem.x0) / rx - 0.5 - i0, b = (xs[c + 1] - dem.x0) / rx - 0.5 - i0;
-        for (let k = Math.floor(a); k < b; k++) {
-          const share = Math.min(b, k + 1) - Math.max(a, k);
-          tally.inside += share;
-          const gx = (upper[k + 1] + lower[k + 1] - upper[k] - lower[k]) / (2 * rx);
-          const gy = (lower[k] + lower[k + 1] - upper[k] - upper[k + 1]) / (2 * ry);
-          const stretch = Math.sqrt(1 + gx * gx + gy * gy);
-          if (stretch === stretch) { tally.covered += share; tally.stretched += share * stretch; }
+    const lower = readRow(j + 1), stretches = new Float64Array(i1 - i0), isKnown = (k) => stretches[k] >= 1;      // 傾きが決まれば、必ず 1 以上
+    let isRough = false;                   // この行に、傾きの決まらない升目があるか
+    for (let k = 0; k < stretches.length; k++) {
+      stretches[k] = stretchOf(upper[k], upper[k + 1], lower[k], lower[k + 1]);
+      isRough ||= !isKnown(k);
+    }
+    for (let s = 0; s < lines; s++) eachPart(yAt(j) - ry * (s + 0.5) / lines, (k, from, to) => { if (isKnown(k)) count(to - from, stretches[k]); });
+    // 傾きの決まらない升目は、角のセルの受け持ちごとに、4つに分けて数える（線を倍にするのは、上下の境目に重ねないため）
+    if (isRough) {
+      for (const [row, heights, first] of [[j, upper, 0], [j + 1, lower, lines]]) {
+        const around = new Map(), stretchAt = (k) => {
+          if (Number.isNaN(heights[k])) return NaN;
+          if (!around.has(k)) around.set(k, stretchAround(i0 + k, row));
+          return around.get(k);
+        };
+        for (let s = first; s < first + lines; s++) {
+          eachPart(yAt(j) - ry * (s + 0.5) / (lines * 2), (k, from, to) => {
+            if (isKnown(k)) return;
+            const middle = k + 0.5;
+            if (from < middle) count((Math.min(to, middle) - from) / 2, stretchAt(k));
+            if (to > middle) count((to - Math.max(from, middle)) / 2, stretchAt(k + 1));
+          });
         }
       }
     }
