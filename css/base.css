@@ -144,8 +144,7 @@ input[type=range] { min-width: 0; margin: 0; }
 }
 .menu:focus { outline: 0; }
 .menu hr { margin: 4px 6px; border: 0; border-top: 1px solid var(--line-soft); }
-.menu-heading { display: flex; align-items: center; gap: 10px; padding: 5px 10px 4px; color: var(--accent-dark); font-size: var(--small); font-weight: bold; white-space: nowrap; }      /* グループの見出し：左にそろえ、右へ細い線を引く */
-.menu-heading::after { content: ''; flex: 1; min-width: 24px; border-top: 1px solid var(--line-soft); }
+.menu-heading { padding: 5px 10px 4px; color: var(--accent-dark); font-size: var(--small); font-weight: bold; white-space: nowrap; }      /* グループの見出し */
 .menu-note { max-width: 24em; padding: 4px 10px 5px; }
 .menu-item { display: flex; align-items: center; gap: 8px; width: 100%; padding: 4px 8px; border: 0; border-radius: 3px; background: none; text-align: left; }
 .menu-item:focus-visible, .menu-item[aria-expanded=true] { outline: 0; background: var(--select); }

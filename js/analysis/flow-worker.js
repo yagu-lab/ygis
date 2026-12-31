@@ -21,8 +21,11 @@ const JOBS = {
     ground.limit(polygons);
     return { value: null };
   },
-  /** 集水面積が least 以上の谷線 → { links: [{ line, order, area, length, top, bottom }], bridged（DEM の細い隙間を補ったセルの数） } */
-  streams({ least }) { return { value: { links: ground.streams(ground.cellsFor(least)).map(({ count, ...link }) => ({ ...link, area: count * ground.cellArea })), bridged: ground.bridged } }; },
+  /** 集水面積が least 以上の谷線 → { links: [{ line, order, area, length, top, bottom }], within（求めた範囲の面積）, bridged（DEM の細い隙間を補ったセルの数） } */
+  streams({ least }) {
+    const links = ground.streams(ground.cellsFor(least)).map(({ count, ...link }) => ({ ...link, area: count * ground.cellArea }));
+    return { value: { links, within: ground.openArea(), bridged: ground.bridged } };
+  },
   /** 地点の一覧 spots = [{ point, reach, least, onLine }]（Watershed の outletAt に渡すもの。least は面積）の1つ目の、流出口 { place（座標）, area（集水面積） }（標高のない所と、解析範囲の外は null） */
   spot({ spots: [spot] }) {
     const found = outletOf(spot);

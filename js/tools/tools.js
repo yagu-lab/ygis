@@ -4,7 +4,7 @@
  *   hint（ステータスバーの案内）・cursor（カーソルの形）・start()・stop()・escape()（途中のものを取り消したら true）・key(出来事)（使ったら true）
  *   地図の操作：click・double・menu・move・grab・drag・drop（js/map/navigation.js）
  *   band（範囲を囲む枠。rubber-band.js。あれば、ステータスバーの案内が変わる）
- *   card() → 地図の上の小窓に出す内容 { title, rows: [[名前, 値]], note, buttons: [{ label, run, primary, disabled }], modes: { items: [[値, 文字]], value, pick(値) } }（なければ null）
+ *   card() → 地図の上の小窓に出す内容 { title, rows: [[名前, 値]], grid（見出しの付いた表。[[見出し…], [名前, 値…]…]）, note, buttons: [{ label, run, primary, disabled }], modes: { items: [[値, 文字]], value, pick(値) } }（grid・note・modes は省ける。なければ null）
  *  'change'：道具が変わった、'card'：小窓の内容が変わった
  */
 import { Emitter } from '../core/emitter.js';

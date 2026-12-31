@@ -13,6 +13,7 @@ import { createMapTools } from './app/map-tools.js';
 import { layerItems, layoutItems, MAP_ONLY, menuBarOf, TOOLBAR_ROWS, toolbarsOf, VISIBILITY_MENU } from './app/menus.js';
 import { registerToolCommands, runTool } from './app/run-tool.js';
 import { Session } from './app/session.js';
+import { StreamPreview } from './app/stream-preview.js';
 import { WaterFlow } from './app/water-flow.js';
 import { Commands } from './core/commands.js';
 import { Connections } from './core/connections.js';
@@ -26,7 +27,7 @@ import { MapView } from './map/map-view.js';
 import { markFound, markSelection } from './map/mark-styles.js';
 import { attachNavigation } from './map/navigation.js';
 import { ViewHistory } from './map/view-history.js';
-import { keepTool } from './processing/hydrology.js';
+import { keepTool, streamsTool } from './processing/hydrology.js';
 import { lookInto } from './processing/raster-job.js';
 import { warpRaster } from './processing/warp-raster.js';
 import { Book } from './sheet/book.js';
@@ -41,6 +42,7 @@ import { info } from './ui/info.js';
 import { buildLayerPanel } from './ui/layer-panel.js';
 import { LayoutView } from './ui/layout-view.js';
 import { buildMapOverlay } from './ui/map-overlay.js';
+import { buildEditingMark, buildMapCards } from './ui/map-cards.js';
 import { buildMenuBar, onContextMenu } from './ui/menu.js';
 import { notify } from './ui/messages.js';
 import { buildPartsPanel } from './ui/parts-panel.js';
@@ -49,7 +51,6 @@ import { ProfilePanel } from './ui/profile-panel.js';
 import { buildPropertyPanel } from './ui/property-panel.js';
 import { Results } from './ui/results.js';
 import { buildStatusBar } from './ui/status-bar.js';
-import { buildEditingMark, buildToolCard } from './ui/tool-card.js';
 import { Toolbars } from './ui/toolbar.js';
 import { buildToolboxPanel } from './ui/toolbox-panel.js';
 
@@ -64,23 +65,25 @@ function start() {
   let working = null;
   const lock = (on) => [document.querySelector('header'), $('main')].forEach((part) => { part.inert = on; });
   const begin = async (failure, work, still = false) => {
-    working = new AbortController();
+    const own = working = new AbortController();
     lock(still);
     try {
-      await work({ onProgress: (text, ratio) => status.setProgress({ text, ratio }), signal: working.signal });
+      await work({ onProgress: (text, ratio) => status.setProgress({ text, ratio }), signal: own.signal });
     } catch (error) {
       if (error.name === 'AbortError') { notify('info', '中止しました'); return; }
       notify('error', failure, explain(error));
     } finally {
-      working = null;
-      lock(false);
-      status.setProgress(null);
+      if (working === own) {                 // 途中で、次の作業に替わっていれば、そちらの表示を残す
+        working = null;
+        lock(false);
+        status.setProgress(null);
+      }
     }
   };
   $('progressCancel').onclick = () => { loader.abort(); working?.abort(new DOMException('中止しました', 'AbortError')); };
 
   /** いろいろな部品から使うものを、まとめて渡すための入れ物 */
-  const app = { project, view, commands, connections, selection, editor, results, status, loader, session, history, begin, book, sheet, labels: new Labels(view, project), hydrology: new Hydrology(project, selection) };
+  const app = { project, view, commands, connections, selection, editor, results, status, loader, session, history, begin, book, sheet, labels: new Labels(view, project), hydrology: new Hydrology(project, selection, begin) };
   loader.openWarp = async (jobs) => {
     let layers;
     await begin('ファイルを確認できませんでした', async (progress) => { layers = await lookInto(jobs, progress); });
@@ -89,9 +92,10 @@ function start() {
   const showProfile = (line, name) => { app.docks.show('profile'); app.profile.show(line, name); };
   app.digitizing = new Digitizing(editor, selection);
   app.waterFlow = new WaterFlow(app);
+  app.streams = new StreamPreview({ project, view, hydrology: app.hydrology, keep: (found) => runTool(streamsTool(project, found), app) });
   app.mapTools = createMapTools({ project, view, selection, editor, results, digitizing: app.digitizing }, {
     showProfile, savePdf: (extent) => exportGeoPdf(extent, app),
-    forBasin: { hydrology: app.hydrology, labels: app.labels, begin, keepBasins: (basins) => runTool(keepTool(app.hydrology, project, basins), app) },
+    forBasin: { hydrology: app.hydrology, labels: app.labels, keepBasins: (basins) => runTool(keepTool(app.hydrology, project, basins), app) },
   });
   registerCommands(app);
   const { tools, profile: profileTool } = app.mapTools;
@@ -121,7 +125,7 @@ function start() {
   buildModeSwitch(view, commands);
   app.places = buildPlaceTabs($('places'), app);
   followPlace(app);
-  buildToolCard(tools);
+  buildMapCards(app);
   buildEditingMark(editor);
   buildMapOverlay(project, view);
   $('welcomeSample').onclick = () => commands.run('addSamples');
@@ -150,7 +154,7 @@ function start() {
   });
 
   commands.bindKeys(document, (ev) => (paper.isOpen ? paper : tools).key(ev));
-  for (const [source, ...types] of [[project, 'layers', 'selection', 'style', 'data', 'crs', 'ground'], [selection, 'change'], [editor, 'change'], [tools, 'change'], [docks, 'change'], [toolbars, 'change'], [history, 'change'], [app.hydrology, 'change'], [view, 'mode'], [sheet, 'change', 'select'], [book, 'change'], [paper, 'active']]) {
+  for (const [source, ...types] of [[project, 'layers', 'selection', 'style', 'data', 'crs', 'ground'], [selection, 'change'], [editor, 'change'], [tools, 'change'], [docks, 'change'], [toolbars, 'change'], [history, 'change'], [app.hydrology, 'change'], [app.streams, 'change'], [view, 'mode'], [sheet, 'change', 'select'], [book, 'change'], [paper, 'active']]) {
     types.forEach((type) => source.on(type, () => commands.refresh()));
   }
   commands.refresh();

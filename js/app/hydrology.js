@@ -116,10 +116,13 @@ export class Hydrology extends Emitter {
   #scale = null;                       // 計算の細かさ（null なら、おまかせ）
   #points = null;                      // 集水域を一括で求める、点のレイヤ（null なら、おまかせ）
   #prepared = null;                    // 用意のできているもの { source, engine, ready（用意が終わるのを待つもの → 表の枠）, isReady }
+  #turn = null;                        // いま行っている用意 { state, done（終わるのを待つもの） }
+  #sketch = null;                      // 「谷線」の小窓で見ている、一時的な谷線のレイヤ（js/app/stream-preview.js。なければ null）
 
-  constructor(project, selection) {
+  /** begin(失敗したときの見出し, 作業)：進み具合と「中止」ボタンを出しながら作業する（main.js） */
+  constructor(project, selection, begin) {
     super();
-    this.project = project;
+    Object.assign(this, { project, begin });
     this.range = new FlowRange({ project, selection, onChange: () => this.emit('change') });
     const review = () => {
       if (this.#prepared && !this.#prepared.source.rasters.every((raster) => project.layers.includes(raster))) this.#forget();
@@ -234,26 +237,45 @@ export class Hydrology extends Emitter {
     return held;
   }
 
+  /** 用意を、進み具合を出しながら行う → できたか。用意している間に、また頼まれたら（「谷線」と「地点の集水域」を続けて押したなど）、同じ用意を待つ */
+  async getReady() {
+    const { state } = this;
+    if (this.isReady || !state) return this.isReady;                          // DEM がなければ、用意できない
+    if (this.#turn?.state !== state) this.#turn = { state, done: this.begin('水の流れを調べられませんでした', (progress) => this.prepare(progress).catch((error) => { if (this.state === state) throw error; })) };      // 途中で DEM などを替えたための中止は、知らせない
+    const turn = this.#turn;
+    await turn.done;
+    if (this.#turn === turn) this.#turn = null;
+    return this.state === state && this.isReady;
+  }
+
   /** 注文する（flow-worker.js の JOBS）→ 答え */
   async ask(type, options, progress = {}) {
     const { shape } = this.source ?? {}, { engine } = await this.prepare(progress);
     return engine.askWithin(shape, type, options, progress);
   }
 
-  /** 地点を合わせる先にする、表示中の谷線のレイヤ（「谷線を作成」で作ったもの。なければ null） */
-  get valleys() { return this.project.layers.find((layer) => layer.shown && isValleys(layer)) ?? null; }
+  // ---- 地点を合わせる谷線 ----
+
+  /** 地図に見えている谷線のレイヤ（「谷線」の小窓で見ているものと、レイヤパネルで表示しているもの）。地点を合わせる先になる */
+  get valleys() { return [this.#sketch, ...this.project.layers].filter((layer) => layer?.shown && isValleys(layer)); }
+
+  /** 「谷線」の小窓で見ている谷線が変わった（なければ null） */
+  setSketch(layer) {
+    this.#sketch = layer;
+    this.emit('change');
+  }
 
   /**
-   * 地点の一覧 points → 流出口の決め方の一覧（flow-worker.js の spot・basins に渡すもの）。近くの谷線に合わせるときは、谷線のレイヤがあれば、その線に、なければ、計算で求まる谷線に合わせる。
+   * 地点の一覧 points → 流出口の決め方の一覧（flow-worker.js の spot・basins に渡すもの）。近くの谷線に合わせるときは、地図に谷線が見えていれば、その線に、なければ、計算で求まる谷線に合わせる。
    * nearest：画面で数ピクセルに当たる長さ m。これより近い谷線には、設定の距離が短くても合わせる
    */
   aim(points, nearest = 0) {
-    const { snaps, reach: set, least: hectares } = this.settings, reach = snaps ? Math.max(set, nearest) : 0, layer = snaps ? this.valleys : null, least = hectares * 1e4;
-    if (!layer) return points.map((point) => ({ point, reach, least }));
-    const { features } = layer, smallest = Math.min(least, leastOfValleys(layer));
+    const { snaps, reach: set, least: hectares } = this.settings, reach = snaps ? Math.max(set, nearest) : 0, layers = snaps ? this.valleys : [], least = hectares * 1e4;
+    if (!layers.length) return points.map((point) => ({ point, reach, least }));
+    const smallest = Math.min(least, ...layers.map(leastOfValleys));
     return points.map((point) => {
       let best = { distance: reach };
-      for (const { shape, box } of features) if (box && inBox(point, box, best.distance)) for (const line of shape) { const near = nearestOnLine(point, line); if (near.distance <= best.distance) best = near; }
+      for (const { features } of layers) for (const { shape, box } of features) if (box && inBox(point, box, best.distance)) for (const line of shape) { const near = nearestOnLine(point, line); if (near.distance <= best.distance) best = near; }
       return { point, reach, least: best.point ? smallest : Infinity, onLine: best.point };                    // 近くに線がなければ、水のよく集まる筋（Watershed の outletAt）
     });
   }

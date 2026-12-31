@@ -18,7 +18,7 @@
 .tab-editor:focus-visible { outline-offset: -2px; }
 
 /* レイアウトを開いている間は、地図の上に重ねたものと、地図用の欄を隠す */
-.on-layout :is(#welcome, .map-tools, #scaleBar, #credit, .range-frame, .rubber-band) { visibility: hidden; }
+.on-layout :is(#welcome, #mapCorner, .map-card, #scaleBar, #credit, .range-frame, .rubber-band) { visibility: hidden; }
 .on-layout :is(#modeSwitch, #stCoordinates, #stCrs, #statusbar > .cell:not(#stMode)) { display: none; }
 
 /* 名前を、アイコンの右に出すツールバー */

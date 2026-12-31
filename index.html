@@ -47,14 +47,15 @@
 
       <div id="welcome"><button id="welcomeSample" type="button">サンプルデータ（2D ⇄ 3D）を開く</button></div>
 
-      <div class="map-tools">
+      <div id="mapCorner">
         <div id="editingMark" hidden></div>
         <button id="compass" type="button" hidden>
           <svg id="compassNeedle" viewBox="0 0 40 40" aria-hidden="true"><path class="needle-n" d="M20 5l6 16h-12z"/><path class="needle-s" d="M20 37l6-16h-12z"/><text x="20" y="19.5">N</text></svg>
         </button>
         <div id="relief" title="3D の高さの強調" hidden></div>
-        <div id="toolCard" hidden></div>
       </div>
+      <div id="streamCard" class="map-card" hidden></div>
+      <div id="toolCard" class="map-card" hidden></div>
 
       <div id="scaleBar" hidden><span id="scaleBarText"></span><span id="scaleBarLine"></span></div>
       <div id="credit"></div>

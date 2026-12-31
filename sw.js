@@ -1,7 +1,8 @@
 /*
  * YGIS Service Worker：一度開けば、電波のない所でも起動できるようにする。
- *  通信できるときは最新のファイルを使い、できないとき（または WAIT_MS 待っても届かないとき）は保存したものを使う。
+ *  画面を開いたときは、最新のファイルを使い、できないとき（または WAIT_MS 待っても届かないとき）は保存したものを使う。1度確かめたファイルは、次に画面を開くまで、保存したものをすぐに渡す。
  *  保存場所の名前は js/version.js のバージョン番号で決まる。公開するときは、そこを上げるだけでよい。
+ *  サンプルデータ（sample フォルダ）は大きいので、版が変わっても取り直さない。中身を変えたら、SAMPLES の名前の番号を上げること。
  *  ファイルを増やしたら、下の FILES にも加えること。
  */
 importScripts('./js/version.js');
@@ -9,7 +10,10 @@ importScripts('./js/version.js');
 const PREFIX = 'ygis-';        // 同じ公開先にあるほかのアプリの保存分は、触らない
 const CACHE = PREFIX + self.YGIS_VERSION;
 const TILES = 'ygis-tiles';     // 背景図のタイル（js/map/tile-store.js）。版が変わっても残す
+const SAMPLES = 'ygis-samples-1';
+const SAMPLE_FOLDER = new URL('./sample/', self.location.href).href;
 const WAIT_MS = 4000;
+const QUIET_MS = 60000;        // つながりにくいと分かってから、これだけの間は、待たずに保存したものを使う
 const FILES = [
   './', './index.html', './manifest.json', './manifest-mac.json',
   './css/base.css', './css/docks.css', './css/layout.css', './css/panels.css', './css/sheet.css', './css/splash.css',
@@ -19,7 +23,7 @@ const FILES = [
   './js/app/export-layout.js', './js/app/export-raster.js', './js/app/feature-clipboard.js', './js/app/flow-range.js', './js/app/hydrology.js',
   './js/app/layer-crs.js', './js/app/load-news.js', './js/app/loader.js', './js/app/map-tools.js', './js/app/menus.js', './js/app/open-samples.js',
   './js/app/raster-kind.js', './js/app/run-export.js', './js/app/run-tool.js', './js/app/save-layer.js', './js/app/session.js',
-  './js/app/style-files.js', './js/app/water-flow.js',
+  './js/app/stream-preview.js', './js/app/style-files.js', './js/app/water-flow.js',
   './js/core/background.js', './js/core/commands.js', './js/core/connections.js', './js/core/crs.js', './js/core/emitter.js', './js/core/format.js',
   './js/core/geometry.js', './js/core/pack.js', './js/core/problem.js', './js/core/project.js', './js/core/samples.js', './js/core/selection.js',
   './js/core/settings.js', './js/core/surface.js', './js/core/topology.js', './js/core/turns.js', './js/core/usage.js',
@@ -48,16 +52,16 @@ const FILES = [
   './js/sheet/book.js', './js/sheet/draw.js', './js/sheet/legend.js', './js/sheet/sheet.js', './js/sheet/svg.js',
   './js/tools/basin-tool.js', './js/tools/range-tool.js', './js/tools/ring-tool.js', './js/tools/rubber-band.js', './js/tools/select-tool.js',
   './js/tools/sketch-tool.js', './js/tools/tools.js', './js/tools/transform-tool.js', './js/tools/vertex-tool.js',
-  './js/ui/attribute-table.js', './js/ui/browser-panel.js', './js/ui/bubble.js', './js/ui/category-list.js', './js/ui/class-form.js',
+  './js/ui/attribute-table.js', './js/ui/browser-panel.js', './js/ui/bubble.js', './js/ui/card-places.js', './js/ui/category-list.js', './js/ui/class-form.js',
   './js/ui/clipboard.js', './js/ui/color-field.js', './js/ui/dialog.js', './js/ui/dialogs.js', './js/ui/docks.js', './js/ui/dom.js',
   './js/ui/drag-source.js', './js/ui/edit-dialogs.js', './js/ui/export-dialog.js', './js/ui/expression-parts.js', './js/ui/field-input.js',
   './js/ui/file-picker.js', './js/ui/flow-form.js', './js/ui/form-parts.js', './js/ui/help.js', './js/ui/hold.js', './js/ui/hydrology-panel.js',
   './js/ui/icons.js', './js/ui/info.js', './js/ui/layer-info.js', './js/ui/layer-panel.js', './js/ui/layer-properties.js', './js/ui/layout-form.js',
-  './js/ui/layout-view.js', './js/ui/legend.js', './js/ui/map-overlay.js', './js/ui/measure-rows.js', './js/ui/menu.js', './js/ui/messages.js',
+  './js/ui/layout-view.js', './js/ui/legend.js', './js/ui/map-cards.js', './js/ui/map-overlay.js', './js/ui/measure-rows.js', './js/ui/menu.js', './js/ui/messages.js',
   './js/ui/parts-panel.js', './js/ui/place-search.js', './js/ui/place-tabs.js', './js/ui/profile-panel.js', './js/ui/property-panel.js',
   './js/ui/raster-fields.js', './js/ui/raster-form.js', './js/ui/results.js', './js/ui/sample-dialog.js', './js/ui/save-place.js',
   './js/ui/scale-field.js', './js/ui/search-window.js', './js/ui/sort-list.js', './js/ui/splitter.js', './js/ui/status-bar.js',
-  './js/ui/style-form.js', './js/ui/table-dialog.js', './js/ui/tool-card.js', './js/ui/tool-dialog.js', './js/ui/tool-fields.js', './js/ui/toolbar.js',
+  './js/ui/style-form.js', './js/ui/table-dialog.js', './js/ui/tool-dialog.js', './js/ui/tool-fields.js', './js/ui/toolbar.js',
   './js/ui/toolbox-panel.js', './js/ui/tree.js', './js/ui/value-search.js', './js/ui/vector-fields.js', './js/ui/window-frame.js',
   './lib/clipper2.js', './lib/geotiff.js', './lib/proj4.js', './lib/three.min.js',
   './icons/apple-touch-icon.png', './icons/icon-192.png', './icons/icon-512.png', './icons/icon-mac-512.png', './icons/icon-maskable-512.png', './icons/icon.svg', './icons/logo.svg',
@@ -72,15 +76,19 @@ self.addEventListener('install', (event) => {
 
 self.addEventListener('activate', (event) => {
   event.waitUntil(caches.keys()
-    .then((names) => Promise.all(names.filter((name) => name.startsWith(PREFIX) && ![CACHE, TILES].includes(name)).map((name) => caches.delete(name))))
+    .then((names) => Promise.all(names.filter((name) => name.startsWith(PREFIX) && ![CACHE, TILES, SAMPLES].includes(name)).map((name) => caches.delete(name))))
     .then(() => self.clients.claim()));
 });
 
 self.addEventListener('fetch', (event) => {
   const { request } = event;
   if (request.method !== 'GET' || !request.url.startsWith(self.registration.scope)) return;      // YGIS のフォルダの中だけを受け持つ（ほかのアプリやほかの配信元のものは、通すだけ）
-  event.respondWith(respond(request));
-  if (request.mode === 'navigate') event.waitUntil(refill());
+  if (request.mode === 'navigate') {
+    checked.clear();
+    quietUntil = 0;
+    event.waitUntil(refill());
+  }
+  event.respondWith(request.url.startsWith(SAMPLE_FOLDER) ? sampleFor(request) : respond(request));
 });
 
 /** 保存したものが欠けていたら、入れ直す（同じ公開先のほかのアプリや、ブラウザの片付けで、消えることがあるため）。つながっていなければ、次に開いたときに試す */
@@ -89,16 +97,34 @@ async function refill() {
   await Promise.all(lost.map((file) => cache.add(new Request(file, { cache: 'no-cache' })).catch(() => null)));
 }
 
+/** 次からのために、保存しておく（途中で中止されたり、空きがなかったりして保存できなくても、今回の表示には影響しない） */
+const keep = (cache, request, response) => cache.put(request, response.clone()).catch(() => {});
+
+const checked = new Set();      // 画面を開いてから、最新だと確かめたファイル（計算の裏方が、始まるたびに同じファイルを確かめ直さないように）
+let quietUntil = 0;             // この時刻までは、つながりにくいとみなす
+
 async function respond(request) {
-  const cache = await caches.open(CACHE);
+  const cache = await caches.open(CACHE), saved = await cache.match(request, { ignoreSearch: true });
+  if (saved && (checked.has(request.url) || Date.now() < quietUntil)) return saved;
   const network = fetch(request, { cache: 'no-cache' }).then((response) => {
-    if (response.ok) cache.put(request, response.clone());
+    if (response.ok) {
+      keep(cache, request, response);
+      checked.add(request.url);
+    }
     return response;
   });
-  const saved = await cache.match(request, { ignoreSearch: true });
   if (!saved) return network;
-  return Promise.race([
-    network.catch(() => saved),
-    new Promise((resolve) => { setTimeout(resolve, WAIT_MS, saved); }),
-  ]);
+  return new Promise((resolve) => {
+    const useSaved = () => { quietUntil = Date.now() + QUIET_MS; resolve(saved); }, timer = setTimeout(useSaved, WAIT_MS);
+    network.then((response) => resolve(response.ok ? response : saved), useSaved).finally(() => clearTimeout(timer));
+  });
+}
+
+/** サンプルデータ：1度取り寄せたら、保存したものを使う */
+async function sampleFor(request) {
+  const cache = await caches.open(SAMPLES), saved = await cache.match(request);
+  if (saved) return saved;
+  const response = await fetch(request, { cache: 'no-cache' });
+  if (response.ok) keep(cache, request, response);
+  return response;
 }

@@ -86,7 +86,7 @@ header { background: var(--chrome); border-bottom: 1px solid var(--line); }
 #fatal { position: absolute; z-index: 10; top: 50%; left: 50%; width: min(470px, calc(100% - 24px)); padding: 26px 28px; transform: translate(-50%, -50%); border: 2px solid var(--danger); border-radius: 12px; background: var(--panel); text-align: center; }
 #fatal h2 { margin-bottom: 8px; font-size: var(--large); }
 
-.map-tools { position: absolute; z-index: 4; top: 10px; right: 10px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; justify-items: end; max-width: calc(100% - 20px); }
+#mapCorner { position: absolute; z-index: 4; top: 10px; right: 10px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; justify-items: end; max-width: calc(100% - 20px); }
 #editingMark { display: flex; align-items: center; gap: 5px; max-width: min(312px, 100%); padding: 3px 10px 3px 7px; border: 1px solid #d3a72c; border-radius: 4px; background: #fff4cf; font-size: var(--small); box-shadow: var(--shadow); }
 #compass { width: 46px; height: 46px; padding: 2px; border-radius: 50%; background: rgb(255 255 255 / .88); box-shadow: var(--shadow); }
 #compass svg { display: block; width: 100%; height: 100%; }
@@ -102,11 +102,14 @@ header { background: var(--chrome); border-bottom: 1px solid var(--line); }
 #relief button:first-child { border-radius: 6px 6px 0 0; }
 #relief button:last-child { border-radius: 0 0 6px 6px; }
 
-/* 道具の小窓 */
-#toolCard { width: 312px; max-width: 100%; padding: 6px 10px 10px; border-radius: 8px; background: rgb(250 251 249 / .96); box-shadow: var(--shadow); }
-.tool-card-title { display: flex; align-items: center; justify-content: space-between; }
-.tool-card-body { min-height: 1.6em; margin: 4px 0 8px; }
-#toolCard .info.measured th { width: 8.5em; }
+/* 地図の上の小窓：谷線と道具（置く所は js/ui/card-places.js） */
+.map-card { position: absolute; z-index: 4; width: 312px; max-width: calc(100% - 20px); padding: 0 10px 10px; overflow-y: auto; border-radius: 8px; background: rgb(250 251 249 / .96); box-shadow: var(--shadow); }
+.map-card-title { position: sticky; top: 0; display: flex; align-items: center; justify-content: space-between; margin: 0 -10px; padding: 6px 10px 0; background: rgb(250 251 249); cursor: move; touch-action: none; -webkit-user-select: none; user-select: none; }
+.map-card-body { min-height: 1.6em; margin: 4px 0 8px; }
+.map-card .info.measured th { width: 8.5em; }
+.map-card .info.grid :is(th, td) { width: auto; white-space: nowrap; }
+.map-card .info.grid :is(th, td):not(:first-child) { text-align: right; }
+.map-card .info.grid td, .map-card .info.grid tr:last-child { font-weight: bold; }
 
 #scaleBar { position: absolute; left: 24px; bottom: 12px; display: grid; justify-items: center; font-size: var(--small); pointer-events: none; }
 #scaleBarLine { height: 7px; border: 2px solid var(--ink); border-top: 0; box-shadow: 0 0 0 1px rgb(255 255 255 / .7); }

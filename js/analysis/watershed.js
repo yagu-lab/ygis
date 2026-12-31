@@ -341,6 +341,13 @@ export class Watershed {
   /** 答えてよいセルか（標高があり、解析範囲の中） */
   #isOpen(k) { return this.dir[k] !== NONE && (!this.range || this.range[k] > 0); }
 
+  /** 答えてよいセルの面積の合計 m² */
+  openArea() {
+    let cells = 0;
+    for (let j = 1; j <= this.h; j++) for (let k = j * this.wide + 1, end = k + this.w; k < end; k++) if (this.#isOpen(k)) cells++;
+    return cells * this.cellArea;
+  }
+
   /**
    * 流出口にするセルを決める → { cell, moved（地点から、合わせたセルの真ん中までの距離 m。動かさなければ 0） }（標高のない所と、解析範囲の外は null）
    * 地点から reach m 以内で、いちばん近い谷線（集水面積が least セル以上の流れ）に合わせる。reach が 0 なら、その地点のセルのまま。

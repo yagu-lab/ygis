@@ -32,7 +32,7 @@ const WIDEST = 3e6;                    // 背景図があるときに、一番�
 const SURROUND = 2.5;                  // 3D で、DEM のまわりに背景図を敷く広さ（DEM の対角線の何倍か）
 const FLOOR_GAP = 1;                   // 平らに敷く面を、DEM の最低標高より下げる長さ m
 const ORIGIN_REACH = 20000;            // まだデータがないとき、描画用の座標の原点からこれ以上離れたら、原点を移す m（遠いと、位置の細かさが足りなくなる）
-const MARK_ORDER = ['guide', 'basins', 'outlets', 'probe', 'selectionHalo', 'selection', 'foundHalo', 'found', 'targetHalo', 'target', 'profile', 'sketch', 'middles', 'vertices', 'grip', 'snap', 'profileSpot'];      // 一時的な図形を重ねる順（後ろほど上）
+const MARK_ORDER = ['guide', 'basins', 'streams', 'outlets', 'probe', 'selectionHalo', 'selection', 'foundHalo', 'found', 'targetHalo', 'target', 'profile', 'sketch', 'middles', 'vertices', 'grip', 'snap', 'profileSpot'];      // 一時的な図形を重ねる順（後ろほど上）
 export const EXAGGERATIONS = [1, 1.5, 2];      // 選べる高さの強調（倍）
 
 const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)');
@@ -176,7 +176,7 @@ export class MapView extends Emitter {
 
   /**
    * 一時的な図形（選択の強調・描きかけの線など）を、すべてのレイヤの上に描く。name（MARK_ORDER のどれか）ごとに1つ。
-   * spec = { geometry, features: [{ shape }], style（VectorLayer と同じ） }。null で消す
+   * spec = { geometry, features: [{ shape }], style, categories（塗り分けるとき。どちらも VectorLayer と同じ） }。null で消す
    */
   mark(name, spec) {
     let painter = this.#marks.get(name);

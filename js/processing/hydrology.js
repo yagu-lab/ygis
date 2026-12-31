@@ -1,15 +1,19 @@
 /**
- * 水流・集水域解析の結果を、レイヤにするツール（js/app/run-tool.js の runTool で動かす。書き方は js/processing/index.js）：谷線（流路網）・集水域・流出口。
+ * 水流・集水域解析の結果を、まとめる・レイヤにする：谷線（流路網）・集水域・流出口。レイヤにするツールは、js/app/run-tool.js の runTool で動かす（書き方は js/processing/index.js）。
  *  設定（DEM・解析範囲・谷線とみなす面積・流量の計算など）は、「水流・集水域解析」パネルで決めたものを使い、ここでは、名前とファイル形式だけを尋ねる。
  */
-import { num, short } from '../core/format.js';
+import { num } from '../core/format.js';
 import { Problem } from '../core/problem.js';
 import { shortName } from '../io/dbf.js';
 import { encodeLayer } from '../io/export-layer.js';
+import { FeatureSet } from '../layers/feature-set.js';
+import { VectorLayer } from '../layers/vector-layer.js';
 import { paletteClasses } from '../map/color-ramps.js';
 
-const MOST_LINES = 1e5;                          // 1度に作る谷線の数の上限
 const RATIONAL = 360;                            // 合理式：最大流量 m³/s ＝ 流出係数 × 雨の強さ mm/h × 集水面積 ha ÷ 360
+
+/** 高さ rise・水平の長さ length の勾配（度） */
+const steepness = (rise, length) => Math.atan(rise / length) * 180 / Math.PI;
 
 /** 属性の一覧 [[名前, 小数のけた数（文字なら null）, 値を読む関数, 意味（ⓘ に出す）]] */
 const LINK_FIELDS = [
@@ -19,7 +23,7 @@ const LINK_FIELDS = [
   ['延長_m', 1, ({ length }) => length, '長さ（水平距離）'],
   ['上端標高_m', 2, ({ top }) => top, '上流の端の標高'],
   ['下端標高_m', 2, ({ bottom }) => bottom, '下流の端の標高'],
-  ['平均勾配_deg', 1, ({ length, top, bottom }) => Math.atan((top - bottom) / length) * 180 / Math.PI, '上端から下端までの傾き（度）'],
+  ['平均勾配_deg', 1, ({ length, top, bottom }) => steepness(top - bottom, length), '上端から下端までの傾き（度）'],
 ];
 const BASIN_FIELDS = [
   ['集水面積_m2', 2, ({ area }) => area, '水が集まる面積（㎡）'],
@@ -48,7 +52,7 @@ const notesOf = (specs) => specs.map(([name, , , meaning]) => [name, shortName(n
 export const LINK_NOTES = notesOf(LINK_FIELDS), BASIN_NOTES = notesOf([...BASIN_FIELDS, ...dischargeFields({})]);
 
 const AREA_NAMES = ['集水面積_ha', shortName('集水面積_ha')], areaIndex = ({ fields }) => fields.findIndex(({ name }) => AREA_NAMES.includes(name));
-/** 「谷線を作成」で作ったレイヤか */
+/** 谷線のレイヤか（「谷線」の小窓で見ているものと、それを保存したもの） */
 export const isValleys = (layer) => layer.type === 'vector' && layer.geometry === 'line' && layer.fields.some(({ name }) => name === '次数') && areaIndex(layer) >= 0;
 /** 谷線のレイヤの、いちばん小さい集水面積 m²（ha の小数4けたに丸めてある分を、引いておく） */
 export function leastOfValleys(layer) {
@@ -95,19 +99,46 @@ function streamLook(most) {
 const basinLook = (named) => ({ color: WATER.line, width: 2, fill: true, fillColor: WATER.fill, fillOpacity: 0.35, ...LABEL, labelField: named('集水面積_ha'), labelDecimals: 2, labelUnit: 'ha' });
 const outletLook = () => ({ color: '#ffffff', width: 1.5, fill: true, fillColor: WATER.line, fillOpacity: 1, size: 10 });
 
+// ---- 谷線 ----
+
+/** 谷線の区間 links（flow-worker.js の streams の答え）→ 属性の付いた線 */
+const tableOf = (links, epsg) => ({
+  geometry: 'line', epsg, fields: [{ name: 'ID', type: 'N', length: 10, decimals: 0 }, ...LINK_FIELDS.map(fieldOf)],
+  shapes: links.map(({ line }) => [line]), rows: links.map((link, i) => [i + 1, ...readAll(LINK_FIELDS, link)]),
+});
+const highestOrder = (links) => links.reduce((max, { order }) => Math.max(max, order), 1);
+
+/** 谷線を、地図に一時的に描くためのレイヤ（属性と見た目は、保存したときと同じ。レイヤパネルには加えない） */
+export function sketchOf(links, epsg) {
+  const { geometry, fields, shapes, rows } = tableOf(links, epsg), data = new FeatureSet({ geometry, fields, features: shapes.map((shape, i) => ({ shape, values: rows[i] })) }, epsg), layer = new VectorLayer('谷線', data);
+  data.projectTo(epsg);
+  Object.assign(layer.style, streamLook(highestOrder(links))((name) => name));
+  return layer;
+}
+
+/**
+ * 谷線のまとめ → { grades: [{ order, …まとめ }]（次数の小さい順）, total：全体のまとめ }。まとめ = { count（本数）, length（延長 m）, slope（平均勾配 度） }
+ * 区間は、合流点ごとに切れている。同じ次数の区間がつながっている間は、1本の谷と数える（ストラーラーの方法での、谷の数え方）
+ */
+export function gradesOf(links) {
+  const nameOf = (order, [x, y]) => `${order}/${x}/${y}`, ends = new Set(links.map(({ order, line }) => nameOf(order, line.at(-1)))), total = (list, read) => list.reduce((sum, link) => sum + read(link), 0);
+  const sumUp = (list) => {
+    const length = total(list, (link) => link.length);
+    return { count: total(list, ({ order, line }) => (ends.has(nameOf(order, line[0])) ? 0 : 1)), length, slope: steepness(Math.max(0, total(list, ({ top, bottom }) => top - bottom)), length) };      // くぼ地の底から始まる谷ばかりで、上りになるときは、水平とみなす
+  };
+  const orders = [...new Set(links.map(({ order }) => order))].sort((a, b) => a - b);
+  return { grades: orders.map((order) => ({ order, ...sumUp(links.filter((link) => link.order === order)) })), total: sumUp(links) };
+}
+
 // ---- ツール ----
 
-/** 谷線を作る */
-export const streamsTool = (hydrology, project) => ({
-  id: 'streams', label: '谷線を作成',
-  parameters: [{ id: 'name', type: 'name', label: '名前', value: () => freshName(project, `${hydrology.source.name}_谷線`) }, FORMAT],
-  async run(values, progress) {
-    const { least } = hydrology.settings, { links, bridged } = await hydrology.ask('streams', { least: least * 1e4 }, progress);
-    if (!links.length) throw new Problem(`${hydrology.range.spec ? '解析範囲に、' : ''}集水面積が ${short(least)} ha 以上の谷線はありません。面積を小さくしてください。`);
-    if (links.length > MOST_LINES) throw new Problem(`谷線が多すぎます（${num(links.length)} 本）。面積を大きくしてください。`);
-    const most = links.reduce((max, { order }) => Math.max(max, order), 1), rows = links.map((link, i) => [i + 1, ...readAll(LINK_FIELDS, link)]);
-    const made = { geometry: 'line', epsg: project.epsg, fields: [{ name: 'ID', type: 'N', length: 10, decimals: 0 }, ...LINK_FIELDS.map(fieldOf)], shapes: links.map(({ line }) => [line]), rows };
-    return { sets: [{ ...setOf(values, made, streamLook(most)), expanded: most > 1 }], summary: `${num(links.length)} 本・延長 ${num(links.reduce((sum, { length }) => sum + length, 0))} m${bridgeNote(bridged)}` };
+/** 「谷線」の小窓で見ている谷線を、レイヤにする。found = { links, bridged, total（gradesOf の全体のまとめ）, name（もとの DEM の名前） } */
+export const streamsTool = (project, { links, bridged, total, name }) => ({
+  id: 'streams', label: '谷線を保存',
+  parameters: [{ id: 'name', type: 'name', label: '名前', value: () => freshName(project, `${name}_谷線`) }, FORMAT],
+  async run(values) {
+    const most = highestOrder(links);
+    return { sets: [{ ...setOf(values, tableOf(links, project.epsg), streamLook(most)), expanded: most > 1 }], summary: `${num(total.count)} 本（${num(links.length)} 区間）・延長 ${num(total.length)} m${bridgeNote(bridged)}` };
   },
 });
 
