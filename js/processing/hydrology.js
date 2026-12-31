@@ -128,7 +128,7 @@ function outcomeOf(basins, { isCut: isInRange }, left = 0) {
   const cut = basins.filter(({ isCut }) => isCut).length, holed = basins.filter(({ isHoled }) => isHoled).length;
   return {
     summary: `${num(basins.length)} か所${cut ? `（${isInRange ? '解析範囲' : 'DEM '}の端に掛かる所 ${num(cut)}）` : ''}${left ? `・範囲外の点 ${num(left)}` : ''}${bridgeNote(Math.max(...basins.map(({ bridged }) => bridged)))}`,
-    warning: holed > 0 && ['集水面積が違うことがあります', `${num(holed)} か所が、${HOLED}属性の「DEM端」が「隙間」の地点です。`],
+    warning: holed > 0 && ['集水面積が違うことがあります', `${num(holed)} か所が、${HOLED}属性の「DEM端」が「隙間」の地点です。細長い隙間は、「新規ラスタモザイク」で補えます。`],
   };
 }
 

@@ -1,5 +1,5 @@
 /** 地図の座標系と、レイヤの座標系（座標の数字はそのままで、読み方だけ）を変える */
-import { getCrs, isPlane } from '../core/crs.js';
+import { isGeographic, isPlane } from '../core/crs.js';
 import { askCrs } from '../ui/dialogs.js';
 import { notify } from '../ui/messages.js';
 
@@ -24,7 +24,7 @@ export async function chooseLayerCrs(layer, { project, view }) {
   if (obstacle) { notify('info', '座標系を選び直せません', obstacle); return false; }
   const epsg = await askCrs({ title: `座標系の設定：${layer.name}`, text: '座標の値は変えずに、読み方だけを変えます。', epsg: layer.epsg, geographic: isVector });
   if (!epsg) return false;
-  if (isVector && getCrs(epsg).kind === 'geographic' && layer.sourceExtent?.some((value) => Math.abs(value) > 180)) {
+  if (isVector && isGeographic(epsg) && layer.sourceExtent?.some((value) => Math.abs(value) > 180)) {
     notify('warning', '緯度・経度ではないようです', '座標の値が大きすぎます。平面直角座標系を選んでください。');
     return false;
   }

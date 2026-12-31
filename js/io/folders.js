@@ -12,7 +12,7 @@ import { unlessCancelled } from './save-file.js';
 const KEY = 'favorites';
 
 class Folders extends Emitter {
-  list = [];                             // お気に入り [{ key, name, handle, locked（読み取りの許可を、まだもらっていないか） }]
+  list = [];                             // お気に入り [{ key, name, handle, locked（読み取りの許可を、まだもらっていないか）, missing（見つからないか） }]
   #visited = [];                         // 今回の起動の間に選ばれたフォルダ
 
   /** 前に登録したお気に入りを思い出す */
@@ -20,6 +20,20 @@ class Folders extends Emitter {
     const saved = await Promise.all(getSetting(KEY, []).map(async (item) => ({ ...item, handle: await findHandle(item.key) })));
     this.list = saved.filter(({ handle }) => handle);
     await Promise.all(this.list.map(async (item) => { item.locked = !await this.#isOpen(item.handle); }));
+    this.emit('change');
+    return this.check();
+  }
+
+  /** お気に入りのフォルダが、いまも見つかるかを確かめて、印（missing）を付け直す（許可をもらっていないものは、開くまで分からない） */
+  async check() {
+    await Promise.all(this.list.filter(({ locked }) => !locked).map(async ({ handle }) => this.mark(handle, !await handle.values().next().then(() => true, () => false))));
+  }
+
+  /** 開けた・開けなかったフォルダに、印を付ける */
+  mark(handle, missing) {
+    const item = this.list.find((each) => each.handle === handle);
+    if (!item || !!item.missing === missing) return;
+    item.missing = missing;
     this.emit('change');
   }
 

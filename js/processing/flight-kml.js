@@ -5,7 +5,7 @@ import { Problem } from '../core/problem.js';
 import { uniqueNames } from '../io/columns.js';
 import { writeKml } from '../io/kml-writer.js';
 import { safeName } from '../io/save-file.js';
-import { outlinesOf, placeProblem, polygonItems } from './flight-area.js';
+import { outlinesOf, placeProblem, polygonItems } from './areas.js';
 
 const BY_NUMBER = '';                            // 「ポリゴンの名前」を、番号で付ける
 const sourceBox = ({ layers }) => layers.map(({ sourceExtent }) => sourceExtent).filter(Boolean)[0];

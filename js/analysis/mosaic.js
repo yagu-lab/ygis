@@ -51,7 +51,7 @@ export async function lay(rasters, { x0, y0, rx, ry, w, h }, z, { start, stride 
       for (let i = columns[0]; i < columns[1]; i++) {
         const across = x0 + (i + 0.5) * rx - raster.x0;
         let height = read(across / wide - 0.5, down / tall - 0.5);
-        if (height < NODATA_LIMIT && table.scale > 1) height = readFinest(across / raster.rx - 0.5, down / raster.ry - 0.5);          // 縮めた表は、セルの数が割り切れないと、右と下の端が欠ける。つなぎ目に、すき間を作らないように
+        if (height < NODATA_LIMIT && table.scale > 1) height = readFinest(across / raster.rx - 0.5, down / raster.ry - 0.5);          // 縮めた表は、セルの数が割り切れないと、右と下の端が欠ける。つなぎ目に、隙間を作らないように
         if (height >= NODATA_LIMIT) z[line + i] = height;
       }
       await rest((n + (j - rows[0]) / (rows[1] - rows[0])) / rasters.length);

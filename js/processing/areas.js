@@ -1,11 +1,17 @@
-/** 飛行範囲などの面（ポリゴン）を、ドローン向けのツール（flight-kml.js・terrain-dsm.js）で使うための部品 */
-import { getCrs, misfitOf, transformer } from '../core/crs.js';
+/** 飛行範囲や切り抜く範囲などの面（ポリゴン）を、ツールの入力にするための部品（flight-kml.js・terrain-dsm.js・mask.js） */
+import { getCrs, isPlane, looksLonLat, misfitOf, transformer } from '../core/crs.js';
 import { growBox } from '../core/geometry.js';
 
 const JAPAN = [122, 20, 154, 46.5];              // 日本の、おおよその範囲（経度・緯度）
 
 /** 入力にできる面のレイヤの一覧（js/ui/tool-dialog.js の 'source' の items） */
 export const polygonItems = ({ layers }) => layers.filter(({ type, geometry, features }) => type === 'vector' && geometry === 'polygon' && features.length).map((layer) => ({ name: layer.name, layers: [layer] }));
+
+/** 面のデータの座標系。情報がなければ、値が緯度・経度らしければそれ、そうでなければ、相手（ラスタ）と同じ epsg とみなす */
+export const epsgOf = ({ epsg: own, sourceExtent }, epsg) => own ?? (looksLonLat(sourceExtent) ? 4326 : epsg);
+
+/** 面の座標が、その座標系のものとしておかしいときの、理由（よければ空） */
+export const areaProblem = ({ epsg, sourceExtent }) => (epsg && !isPlane(epsg) && sourceExtent ? placeProblem(sourceExtent, epsg) : '');
 
 const kept = new WeakMap();                      // 地物の一覧 → 前に変換した結果
 

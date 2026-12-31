@@ -9,7 +9,7 @@ import { decodeProject, encodeProject, restoreNode } from '../io/project-file.js
 import { chooseTarget, savedName, writeTarget } from '../io/save-file.js';
 import { askPermission, askRepair, askSave } from '../ui/dialogs.js';
 import { notify } from '../ui/messages.js';
-import { fetchSample } from './loader.js';
+import { fetchSample } from './open-samples.js';
 
 const RECENT = 'recent';                 // 前回のプロジェクトを覚えておく名前
 const EXTENSION = '.ygis';

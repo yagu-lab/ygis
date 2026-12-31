@@ -14,6 +14,7 @@ const FAVORITES = 'favorites', TILES = 'tiles';
 const ICONS = { dem: 'raster', geojson: 'geojson', kml: 'kml', csv: 'csv', zip: 'zip', project: 'project' };
 const KIND_NAMES = { dem: 'ラスタ（GeoTIFF）', shp: 'シェイプファイル', geojson: 'GeoJSON', kml: 'KML／KMZ', csv: 'CSV（テキストレイヤ）', zip: 'ZIP（シェイプファイル一式など）', project: 'YGIS プロジェクト' };
 const HIDDEN = /^[.$]|^(System Volume Information|lost\+found|__MACOSX)$/i;        // OS が使うフォルダは出さない
+const GONE = 'フォルダが移動・削除されたか、外付けドライブがつながっていません。';
 
 const byName = new Intl.Collator('ja', { numeric: true }).compare;
 
@@ -27,6 +28,9 @@ async function shapeIcon(handle) {
 /** context = { connections, loader }。→ パネルに入れる部品の一覧 */
 export function buildBrowserPanel({ connections, loader }) {
   const tree = new Tree('ブラウザ', { opened: getSetting(OPEN, [FAVORITES, TILES]), onOpen: (keys) => setSetting(OPEN, keys), onSelect: () => sync() });
+
+  /** フォルダの中身と、見つからない印（⚠）を、新しくする。key：枝の名前（省くと全部） */
+  const refresh = (key) => { folders.check(); tree.refresh(key); };
 
   // ---- お気に入り ----
   const addFavorite = async (handle = null) => {
@@ -45,7 +49,7 @@ export function buildBrowserPanel({ connections, loader }) {
       await loader.open(entries, { place });
     } catch (error) {
       notify('error', 'ファイルを開けませんでした', explain(error));
-      tree.refresh(FAVORITES);
+      refresh(FAVORITES);
     }
   };
 
@@ -59,23 +63,25 @@ export function buildBrowserPanel({ connections, loader }) {
   };
 
   const folderItem = (handle, key, favorite = null) => ({
-    key, handle, label: handle.name, icon: 'folder', note: favorite?.locked ? '🔒 開くときに許可' : '',
-    title: favorite ? `${handle.name}\nお気に入りのフォルダ` : handle.name,
-    /** フォルダの中身：フォルダ、ファイルの順。asked：許可の画面を出してよいか */
+    key, handle, label: handle.name, icon: 'folder', note: favorite?.missing ? '⚠' : favorite?.locked ? '🔒 開くときに許可' : '',
+    title: favorite ? `${handle.name}\n${favorite.missing ? `⚠ ${GONE}` : 'お気に入りのフォルダ'}` : handle.name,
+    /** フォルダの中身：フォルダ、ファイルの順。asked：人が開いたときか（許可の画面や、開けなかったお知らせを出してよいか） */
     children: async (asked) => {
       try {
         if (!await folders.unlock(handle, asked)) return null;
         const inside = [];
         for await (const child of handle.values()) if (!HIDDEN.test(child.name) && (child.kind === 'directory' || mainKind(child.name))) inside.push(child);
+        folders.mark(handle, false);
         const list = inside.sort((a, b) => (a.kind !== b.kind ? (a.kind === 'directory' ? -1 : 1) : byName(a.name, b.name)));
         return list.length ? list.map((child) => (child.kind === 'directory' ? folderItem : fileItem)(child, `${key}/${child.name}`)) : [{ key: `${key}/`, label: '（開けるファイルはありません）', icon: 'blank', disabled: true }];
       } catch {
-        notify('warning', `「${handle.name}」を開けませんでした`, 'フォルダが移動・削除されたか、外付けドライブがつながっていません。');
+        folders.mark(handle, true);
+        if (asked) notify('warning', `「${handle.name}」を開けませんでした`, [GONE, favorite && '使わないときは、右クリック →「お気に入りから外す」で消せます。']);
         return null;
       }
     },
     menu: () => [
-      { label: '更新', icon: 'refresh', run: () => tree.refresh(key) },
+      { label: '更新', icon: 'refresh', run: () => refresh(key) },
       favorite ? { label: 'お気に入りから外す', icon: 'trash', run: () => folders.remove(favorite) } : { label: 'お気に入りに追加', icon: 'addStar', run: () => addFavorite(handle) },
     ],
   });
@@ -143,7 +149,7 @@ export function buildBrowserPanel({ connections, loader }) {
   folders.on('change', render);
   render();
   folders.load();
-  const tools = h('div.panel-tools', {}, add, tool('refresh', '更新', () => tree.refresh()), tool('addStar', 'お気に入りフォルダを追加…', () => addFavorite()), funnel, tool('collapseAll', 'すべて折りたたむ', () => tree.openAll(false)),
+  const tools = h('div.panel-tools', {}, add, tool('refresh', '更新', () => refresh()), tool('addStar', 'お気に入りフォルダを追加…', () => addFavorite()), funnel, tool('collapseAll', 'すべて折りたたむ', () => tree.openAll(false)),
     h('span.divider'), tool('addTiles', '新しい XYZ 接続…', () => edit(null)));
   [tools, tree.node].forEach((node) => node.addEventListener('drop', takeFolders));
   return [tools, filter, tree.node];

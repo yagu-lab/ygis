@@ -54,7 +54,7 @@
 
 /* プロパティ */
 .properties { display: flex; flex-direction: column; flex: 1; min-height: 0; }
-/* 見出しのタブ：パネルを細くしても、名前が切れないよう、幅に合わせて文字とすき間を小さくする */
+/* 見出しのタブ：パネルを細くしても、名前が切れないよう、幅に合わせて文字と隙間を小さくする */
 .tabs { display: flex; flex: none; padding: 5px 5px 0; border-bottom: 1px solid var(--line); container-type: inline-size; }
 .tabs button { margin-bottom: -1px; padding-inline: clamp(3px, 2.6cqi, 10px); font-size: clamp(9.5px, 4.4cqi, var(--normal)); white-space: nowrap; border-color: transparent; border-radius: 4px 4px 0 0; background: none; }
 .tabs button[aria-selected=true] { border-color: var(--line); border-bottom-color: var(--panel); background: var(--panel); font-weight: bold; }

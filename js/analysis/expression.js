@@ -76,54 +76,41 @@ function split(source) {
 }
 
 /**
- * 式を読む → 計算する関数 (values（属性の値の並び）, number（番号。1から）, measure()（計測結果。使うときだけ呼ぶ）) → 値。読めない式では、理由を書いたエラーになる
- * fields：フィールドの一覧、geometry：'point' 'line' 'polygon'
+ * 式を読む → 式の木。読めない式では、理由を書いたエラーになる。
+ *  節 = { type: 'number'・'text'（値 value）、'field'（" " で囲んだ名前 value）、'word'（そのまま書いた名前か null・true・false）、'measure'（$ の名前 value）、
+ *         'call'（関数 name と、中の節 parts）、'minus'・'not'（中の節 part）、'power'・'pair'（左右の節 left・right と、'pair' では記号 sign） }
  */
-export function compile(source, fields, geometry) {
+export function parse(source) {
   const tokens = split(plain(source));
   let at = 0;
   const is = (value) => tokens[at] && ['sign', 'word'].includes(tokens[at].type) && tokens[at].value.toLowerCase() === value;
   const take = (value) => is(value) && !!++at;
   const expect = (value) => { if (!take(value)) throw new Problem(tokens[at] ? `「${tokens[at].value}」の前に「${value}」が必要です。` : `最後に「${value}」が足りません。`); };
 
-  const fieldOf = (name) => { const k = fields.findIndex((field) => key(field.name) === key(name)); return k < 0 ? null : ({ values }) => values[k] ?? null; };
-
   function level(depth) {
     if (depth === LEVELS.length) return sign();
-    const table = LEVELS[depth];
     let left = level(depth + 1);
     for (;;) {
-      const found = Object.keys(table).find((name) => take(name));
+      const found = Object.keys(LEVELS[depth]).find((name) => take(name));
       if (!found) return left;
-      const [a, b, calculate] = [left, level(depth + 1), table[found]];
-      left = (row) => calculate(a(row), b(row));
+      left = { type: 'pair', sign: found, left, right: level(depth + 1) };
     }
   }
 
   function sign() {
-    if (take('-')) { const inside = sign(), negate = numeric((x) => -x); return (row) => negate(inside(row)); }
+    if (take('-')) return { type: 'minus', part: sign() };
     if (take('+')) return sign();
-    if (take('not')) { const inside = level(2); return (row) => { const value = inside(row); return isBlank(value) ? null : !value; }; }
-    const base = single();
-    if (!take('^')) return base;
-    const index = sign();
-    return (row) => power(base(row), index(row));
+    if (take('not')) return { type: 'not', part: level(2) };
+    const left = single();
+    return take('^') ? { type: 'power', left, right: sign() } : left;
   }
 
   function single() {
     const token = tokens[at++];
     if (!token) throw new Problem('式が途中で終わっています。');
     const { type, value } = token;
-    if (type === 'number' || type === 'text') return () => value;
-    if (type === 'field') return fieldOf(value) ?? fail(`「${value}」というフィールドはありません。`);
-    if (type === 'measure') return measureOf(value);
-    if (type === 'word') {
-      if (is('(')) return call(value);
-      const field = fieldOf(value);
-      if (field) return field;
-      if (Object.hasOwn(WORDS, value.toLowerCase())) return () => WORDS[value.toLowerCase()];
-      return fail(`「${value}」というフィールドはありません。文字として入れるときは、'${value}' のように囲みます。`);
-    }
+    if (type === 'word' && is('(')) return call(value);
+    if (type !== 'sign') return token;
     if (value !== '(') fail(`「${value}」の使い方が正しくありません。`);
     const inside = level(0);
     expect(')');
@@ -132,26 +119,56 @@ export function compile(source, fields, geometry) {
 
   function call(name) {
     if (!Object.hasOwn(FUNCTIONS, name.toLowerCase())) fail(`「${name}」という関数はありません。`);
-    const [least, most, run] = FUNCTIONS[name.toLowerCase()], parts = [];
+    const [least, most] = FUNCTIONS[name.toLowerCase()], parts = [];
     expect('(');
     if (!take(')')) {
       do parts.push(level(0)); while (take(','));
       expect(')');
     }
     if (parts.length < least || parts.length > most) fail(`「${name}」のかっこの中の数が合いません（${least === most ? least : `${least}〜${most === 99 ? '' : most}`} 個）。`);
-    return (row) => run(...parts.map((part) => part(row)));
-  }
-
-  function measureOf(name) {
-    if (key(name) === 'ID') return ({ number: id }) => id;
-    const found = MEASURES[geometry].find(([title, , , ...others]) => [title, ...others].some((each) => key(each) === key(name)));
-    if (!found) fail(`「$${name}」は、このレイヤでは使えません（使えるもの：${MEASURES[geometry].map(([title]) => `$${title}`).join('・')}・$id）。`);
-    return ({ measure }) => { const result = measure(); return result && found[2](result); };
+    return { type: 'call', name: name.toLowerCase(), parts };
   }
 
   if (!tokens.length) throw new Problem('式を入れてください。');
-  const run = level(0);
+  const tree = level(0);
   if (at < tokens.length) throw new Problem(`「${tokens[at].value}」の前に、＋ や × などの記号が必要です。`);
+  return tree;
+}
+
+/** 名前 name の付いたものを、names から探す → 番号（なければ -1）。大文字・小文字と、全角・半角は区別しない */
+export const findName = (name, names) => names.findIndex((each) => key(each) === key(name));
+
+/**
+ * 式を読む → 計算する関数 (values（属性の値の並び）, number（番号。1から）, measure()（計測結果。使うときだけ呼ぶ）) → 値。読めない式では、理由を書いたエラーになる
+ * fields：フィールドの一覧、geometry：'point' 'line' 'polygon'
+ */
+export function compile(source, fields, geometry) {
+  const names = fields.map(({ name }) => name);
+  const fieldOf = (name) => { const k = findName(name, names); return k < 0 ? null : ({ values }) => values[k] ?? null; };
+
+  const measureOf = (name) => {
+    if (key(name) === 'ID') return ({ number: id }) => id;
+    const found = MEASURES[geometry].find(([title, , , ...others]) => findName(name, [title, ...others]) >= 0);
+    if (!found) fail(`「$${name}」は、このレイヤでは使えません（使えるもの：${MEASURES[geometry].map(([title]) => `$${title}`).join('・')}・$id）。`);
+    return ({ measure }) => { const result = measure(); return result && found[2](result); };
+  };
+
+  const build = {
+    number: ({ value }) => () => value,
+    text: ({ value }) => () => value,
+    field: ({ value }) => fieldOf(value) ?? fail(`「${value}」というフィールドはありません。`),
+    measure: ({ value }) => measureOf(value),
+    word({ value }) {
+      const field = fieldOf(value), word = value.toLowerCase();
+      return field ?? (Object.hasOwn(WORDS, word) ? () => WORDS[word] : fail(`「${value}」というフィールドはありません。文字として入れるときは、'${value}' のように囲みます。`));
+    },
+    call({ name, parts }) { const [, , run] = FUNCTIONS[name], inside = parts.map(made); return (row) => run(...inside.map((part) => part(row))); },
+    minus({ part }) { const inside = made(part), negate = numeric((x) => -x); return (row) => negate(inside(row)); },
+    not({ part }) { const inside = made(part); return (row) => { const value = inside(row); return isBlank(value) ? null : !value; }; },
+    power({ left, right }) { const [a, b] = [made(left), made(right)]; return (row) => power(a(row), b(row)); },
+    pair({ sign, left, right }) { const [a, b] = [made(left), made(right)], calculate = LEVELS.find((level) => sign in level)[sign]; return (row) => calculate(a(row), b(row)); },
+  };
+  const made = (node) => build[node.type](node), run = made(parse(source));
   return (values, id, measure) => run({ values, number: id, measure });
 }
 

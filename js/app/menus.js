@@ -73,7 +73,10 @@ const toolbarItems = ({ toolbars }) => toolbars.list.map(({ id, title, shown }) 
 export const layoutItems = (app) => menuItems(app.commands, [{ heading: 'パネル' }, ...panelItems(app), { heading: 'ツールバー' }, ...toolbarItems(app), null, 'toggleLabels', 'resetPanels']);
 
 /** 「ラスタ」「ベクタ」メニューに出すツール（js/processing/index.js の一覧から、分類の見出し付きで並べる） */
-const toolItems = (menu) => toolGroups(menu).flatMap(([heading, tools]) => [null, { heading }, ...tools.map(({ id }) => id)]);
+const toolItems = (menu) => {
+  const groups = toolGroups(menu), idsOf = (tools, isTop) => tools.filter((tool) => !!tool.isTop === isTop).map(({ id }) => id);
+  return [...groups.flatMap(([, tools]) => idsOf(tools, true)), ...groups.flatMap(([heading, tools]) => [null, { heading }, ...idsOf(tools, false)])];
+};
 
 const kindMenu = (app) => ({ label: '種類（DEM・DSM・DCM・SLOPE・OTHER）', icon: 'kind', disabled: typeOf(app) !== 'dem', items: () => kindItems(app) });
 const opacityMenu = (app) => ({ label: '不透明度', icon: 'opacity', disabled: !app.project.picked.some(isDrawn), items: () => opacityItems(app) });

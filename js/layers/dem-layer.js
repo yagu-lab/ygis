@@ -3,6 +3,7 @@
  *  値の表（w・h・rx・ry・data）は元データのまま持ち、読み取りや計算には常にこれを使う。画面に描くための、縮小した表と区画（drawn）は、別に持つ。
  *  kind：'dem' 地盤標高（地面の標高。3D と計測に使う）／ 'dsm' 表層標高（木や建物の上の標高）／ 'dcm' 樹冠高（地面からの木の高さ）／ 'slope' 傾斜（度）／ 'other' その他（CS立体図など）
  */
+import { degreesOf, rise } from '../analysis/horn.js';
 import { within } from '../core/format.js';
 import { NODATA_LIMIT, NODE_CELLS } from '../io/dem-format.js';
 import { equalClasses, isClasses, isPalette, isStops, OWN_RAMP, paletteClasses, PRESETS, RAMPS } from '../map/color-ramps.js';
@@ -15,7 +16,7 @@ const UNITS = { slope: '°', other: '' };                // 値の単位の、�
 export const UNIT_LENGTH = 12, MOST_DECIMALS = 6;       // 単位の文字数と、小数のけた数の限度
 const NAMES = [
   ['other', /aspect|傾斜方位|斜面方位/i], ['slope', /slope|傾斜|勾配/i],
-  ['other', /hillshade|curv|方位|陰影|曲率|起伏|雨量|降水|(^|[^a-z])(cs|twi|ndvi)([^a-z]|$)/i],
+  ['other', /shade|curv|方位|陰影|曲率|起伏|雨量|降水|(^|[^a-z])(cs|twi|ndvi)([^a-z]|$)/i],
   ['dcm', /dcm|chm|樹冠|林冠|樹高|canopy/i], ['dsm', /dsm|表層/i], ['dem', /dem|dtm|地盤|標高/i],
 ];
 /** ファイルの名前から分かる種類（分からなければ null） */
@@ -60,12 +61,13 @@ export class DemLayer extends LayerNode {
   kind = 'dem';
   isRaster = true;
 
-  /** raster：raster-worker.js の結果、source：元ファイルへの参照（open-files.js） */
-  constructor(name, raster, source) {
+  /** raster：raster-worker.js の結果、source：元ファイルへの参照、origin：読み込んだファイルの中身（どちらも open-files.js） */
+  constructor(name, raster, source, origin) {
     super();
     this.name = name;
     this.raster = raster;
     this.source = source;
+    this.origin = origin;
     this.epsg = raster.epsg;      // ファイルに座標系の情報がなければ null（読み込み後に選んでもらう）
     const { w, h, rx, ry, x0, y0, data, stats, drawn, grid } = raster;
     // drawn：画面に描くための { w, h, rx, ry, levels（[0] が一番細かく、以降 1/2 ずつの縮小）, nodes }、grid：元ファイルの表の大きさ・型・間引き
@@ -85,7 +87,7 @@ export class DemLayer extends LayerNode {
   /** 値の表を共有する、見た目だけ別のレイヤ */
   duplicate() {
     const { kind, epsg, opacity, credit } = this;
-    return Object.assign(new DemLayer(this.name, this.raster, this.source), { kind, epsg, opacity, credit, style: { ...this.style } });
+    return Object.assign(new DemLayer(this.name, this.raster, this.source, this.origin), { kind, epsg, opacity, credit, style: { ...this.style } });
   }
 
   /** 値の表と、それを平均して縮めたもの [{ data, w, h, scale（元のセルの何倍か） }]（細かい順） */
@@ -144,7 +146,7 @@ export class DemLayer extends LayerNode {
     const k = j * w + i;
     const a = data[k - w - 1], b = data[k - w], c = data[k - w + 1], d = data[k - 1], f = data[k + 1], g = data[k + w - 1], h = data[k + w], m = data[k + w + 1];
     if (Math.min(a, b, c, d, data[k], f, g, h, m) < NODATA_LIMIT) return null;
-    return Math.atan(Math.hypot((c + 2 * f + m - a - 2 * d - g) / (8 * this.rx), (g + 2 * h + m - a - 2 * b - c) / (8 * this.ry))) * 180 / Math.PI;
+    return degreesOf(rise(a, d, g, c, f, m, this.rx), rise(a, b, c, g, h, m, this.ry));
   }
 
   /** 範囲を含む区画の [最低, 最高]（なければ null）。描いている面の高さの範囲で、正確な最低・最高より広めだが、範囲の広さによらず速い */

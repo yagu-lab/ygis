@@ -56,13 +56,19 @@ for (const [datum, [base, first, last]] of Object.entries(UTM_BASE)) {
 add({ epsg: 3857, kind: 'mercator', datum: 'WGS84', name: 'Webメルカトル', short: 'Webメルカトル',
   proj: '+proj=merc +a=6378137 +b=6378137 +lat_ts=0 +lon_0=0 +x_0=0 +y_0=0 +k=1 +units=m +nadgrids=@null +no_defs' });
 
+const listOf = (...kinds) => [...byEpsg.values()].filter(({ kind }) => kinds.includes(kind));
 /** 平面直角座標系の一覧（JGD2011 の第1系〜第19系、続いて JGD2000） */
-export const planeList = [...byEpsg.values()].filter((crs) => crs.kind === 'plane');
+export const planeList = listOf('plane');
+/** 投影変換で選べる、そのほかの座標系の一覧（緯度・経度と UTM） */
+export const otherList = listOf('geographic', 'utm');
 
 /** EPSG コード → 座標系（対応していなければ undefined） */
 export const getCrs = (epsg) => byEpsg.get(epsg);
 
 export const isPlane = (epsg) => byEpsg.get(epsg)?.kind === 'plane';
+export const isGeographic = (epsg) => byEpsg.get(epsg)?.kind === 'geographic';
+/** 座標の値が、そのまま通じる座標系どうしか（JGD2011 と JGD2000 の、同じ系など。測地系の間のわずかなずれは、補正しない） */
+export const isSameFrame = (a, b) => a === b || byEpsg.get(a)?.proj === byEpsg.get(b)?.proj;
 
 const datumOf = (text) => {
   if (/JGD[_\s-]?2011/i.test(text)) return 'JGD2011';
@@ -150,7 +156,7 @@ export function detectFromGeoKeys(keys) {
 const converters = new Map();
 /** from → to の座標変換の関数（[東, 北] または [経度, 緯度] を受け取り、同じ形で返す） */
 export function transformer(from, to) {
-  if (from === to) return (point) => point;
+  if (isSameFrame(from, to)) return (point) => point;
   const key = `${from}>${to}`;
   if (!converters.has(key)) {
     const converter = self.proj4(byEpsg.get(from).proj, byEpsg.get(to).proj);
@@ -182,20 +188,23 @@ export function zoneExtent(epsg) {
   return [Math.min(...e), Math.min(...n), Math.max(...e), Math.max(...n)];
 }
 
-/** その経度・緯度に合いそうな平面直角座標系（JGD2011）の EPSG。系は県ごとに決まっているので、あくまで目安 */
-export function suggestZone(lon, lat) {
+/** その経度・緯度に合いそうな平面直角座標系の EPSG。系は県ごとに決まっているので、あくまで目安 */
+function suggestZone(lon, lat, base) {
   const outside = ([, , , , [west, south, east, north]]) => Math.hypot(Math.max(west - lon, 0, lon - east), Math.max(south - lat, 0, lat - north));
   const score = (zone) => outside(zone) * 100 + Math.abs(lon - zone[2]);
-  return PLANE_BASE.JGD2011 + ZONES.reduce((best, zone) => (score(zone) < score(best) ? zone : best))[0];
+  return base + ZONES.reduce((best, zone) => (score(zone) < score(best) ? zone : best))[0];
 }
 
-/** シェイプファイルの .prj に書く説明文（ESRI 形式。書き出しに使う平面直角座標系と WGS84 だけ） */
+/** 範囲 [西, 南, 東, 北]（座標系 epsg）の真ん中に合いそうな平面直角座標系の EPSG。測地系も、もとに合わせる（WGS84 なら JGD2011） */
+export const zoneFor = ([west, south, east, north], epsg) => suggestZone(...toLonLat(epsg, (west + east) / 2, (south + north) / 2), PLANE_BASE[byEpsg.get(epsg).datum] ?? PLANE_BASE.JGD2011);
+
+/** シェイプファイルの .prj に書く説明文（ESRI 形式。平面直角座標系・UTM・緯度経度） */
 export function prjText(epsg) {
-  const crs = byEpsg.get(epsg);
-  const degree = 'PRIMEM["Greenwich",0.0],UNIT["Degree",0.0174532925199433]';
-  if (crs.kind === 'geographic') return `GEOGCS["GCS_WGS_1984",DATUM["D_WGS_1984",SPHEROID["WGS_1984",6378137.0,298.257223563]],${degree}]`;
-  const name = crs.datum.replace('JGD', 'JGD_');
-  return `PROJCS["${name}_Japan_Zone_${crs.zone}",GEOGCS["GCS_${name}",DATUM["D_${name}",SPHEROID["GRS_1980",6378137.0,298.257222101]],${degree}],`
-    + `PROJECTION["Transverse_Mercator"],PARAMETER["False_Easting",0.0],PARAMETER["False_Northing",0.0],PARAMETER["Central_Meridian",${crs.lon0}],`
-    + `PARAMETER["Scale_Factor",0.9999],PARAMETER["Latitude_Of_Origin",${crs.lat0.toFixed(1)}],UNIT["Meter",1.0]]`;
+  const { kind, datum, zone, lat0, lon0 } = byEpsg.get(epsg), name = datum === 'WGS84' ? 'WGS_1984' : datum.replace('JGD', 'JGD_');
+  const spheroid = datum === 'WGS84' ? 'SPHEROID["WGS_1984",6378137.0,298.257223563]' : 'SPHEROID["GRS_1980",6378137.0,298.257222101]';
+  const degrees = `GEOGCS["GCS_${name}",DATUM["D_${name}",${spheroid}],PRIMEM["Greenwich",0.0],UNIT["Degree",0.0174532925199433]]`;
+  if (kind === 'geographic') return degrees;
+  const [title, east, meridian, scale, origin] = kind === 'utm' ? [`UTM_Zone_${zone}N`, '500000.0', `${zone * 6 - 183}.0`, 0.9996, '0.0'] : [`Japan_Zone_${zone}`, '0.0', lon0, 0.9999, lat0.toFixed(1)];
+  return `PROJCS["${name}_${title}",${degrees},PROJECTION["Transverse_Mercator"],PARAMETER["False_Easting",${east}],PARAMETER["False_Northing",0.0],PARAMETER["Central_Meridian",${meridian}],`
+    + `PARAMETER["Scale_Factor",${scale}],PARAMETER["Latitude_Of_Origin",${origin}],UNIT["Meter",1.0]]`;
 }

@@ -295,7 +295,7 @@ export const RELIEF_FRAGMENT = SURFACE + RAMP_PLACE + /* glsl */`
 `;
 
 /**
- * 森：木の高さの表から、樹冠の盛り上がり・すき間の暗さ・日かげ・葉のざらつきを付けて、森らしく見せる。
+ * 森：木の高さの表から、樹冠の盛り上がり・隙間の暗さ・日かげ・葉のざらつきを付けて、森らしく見せる。
  *  明るさは、まわりの平均の高さとの差（てっぺんは明るく、谷間は暗く）と、光の向き、ほかの木の影で決める。
  *  色は、木の高さと、天然林・人工林の見分けの結果（uSpecies：0 天然林〜1 人工林）で決める。
  */
@@ -387,7 +387,7 @@ export const FOREST_FRAGMENT = SURFACE + RAMP_PLACE + /* glsl */`
       shadow = max(shadow, clamp(over / (0.6 + reach * 0.25), 0.0, 1.0));
     }
 
-    float top = clamp((tree - crown) / (0.5 + 0.05 * crown), -1.0, 1.0);                  // 枝先か、枝のすき間か
+    float top = clamp((tree - crown) / (0.5 + 0.05 * crown), -1.0, 1.0);                  // 枝先か、枝の隙間か
     float gap = clamp((tree - stand) / (1.5 + 0.18 * stand), -1.0, 1.0);                  // 木のてっぺんか、木と木の谷間か
     float open = clamp(0.80 + 0.20 * top + 0.38 * gap, 0.16, 1.25);
 
@@ -419,7 +419,7 @@ const TILE_IMAGE = /* glsl */`
 
 /** 地形に貼る背景図 */
 export const DRAPE_FRAGMENT = SURFACE + TILE_IMAGE + /* glsl */`
-  const float EDGE = 1e-4;    // 隣のタイルとの間にすき間ができないよう、わずかに重ねる
+  const float EDGE = 1e-4;    // 隣のタイルとの間に隙間ができないよう、わずかに重ねる
   void main() {
     vec4 color = tile();
     bool outside = any(lessThan(vUv, vec2(-EDGE))) || any(greaterThan(vUv, vec2(1.0 + EDGE)));

@@ -1,4 +1,5 @@
 /** 等高線の抽出：DEM・DSM から、等高線のシェイプファイルを作る */
+import { ask } from '../core/background.js';
 import { num, short } from '../core/format.js';
 import { Problem } from '../core/problem.js';
 import { NODATA_LIMIT } from '../io/dem-format.js';
@@ -36,19 +37,10 @@ function copyOf(data) {
 }
 
 /** 計算を裏側（Web Worker）で行う → { files, count, points } */
-function compute({ dem, level, interval, field, thin }, { onProgress, signal }) {
+function compute({ dem, level, interval, field, thin }, progress) {
   const table = dem.tables[level], data = copyOf(table.data), { scale } = table, tolerance = thin ? cellOf(dem) * scale / 10 : 0;
-  const worker = new Worker(new URL('../analysis/contour-worker.js', import.meta.url), { type: 'module' });
-  return new Promise((resolve, reject) => {
-    signal.addEventListener('abort', () => reject(signal.reason));
-    worker.onerror = () => reject(new Problem('計算を始められませんでした。ページを再読み込みしてください。'));
-    worker.onmessage = ({ data: answer }) => {
-      if (answer.type === 'progress') onProgress('等高線を作っています', answer.ratio);
-      else if (answer.type === 'done') resolve(answer);
-      else reject(new Problem(answer.message));
-    };
-    worker.postMessage({ data, w: table.w, h: table.h, x0: dem.x0, y0: dem.y0, rx: dem.rx * scale, ry: dem.ry * scale, interval, field, tolerance, epsg: dem.epsg }, [data.buffer]);
-  }).finally(() => worker.terminate());
+  return ask(new Worker(new URL('../analysis/contour-worker.js', import.meta.url), { type: 'module' }),
+    { data, w: table.w, h: table.h, x0: dem.x0, y0: dem.y0, rx: dem.rx * scale, ry: dem.ry * scale, interval, field, tolerance, epsg: dem.epsg }, progress, { transfer: [data.buffer] });
 }
 
 export const contour = {

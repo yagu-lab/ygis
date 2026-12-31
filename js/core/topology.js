@@ -9,7 +9,7 @@
  */
 import { boxesMeet, crossings, growBox, inBox, insidePolygon, insideRing, nearestOnLine, signedArea } from './geometry.js';
 
-export const TOUCH = 1e-4;             // これより近い点は同じ点、これより線に近い点は線の上の点とみなす m（スナップの計算の端数で、細いすき間が残らないように）
+export const TOUCH = 1e-4;             // これより近い点は同じ点、これより線に近い点は線の上の点とみなす m（スナップの計算の端数で、細い隙間が残らないように）
 
 /** 同じ場所の点を、1つの配列にそろえる入れ物（先に入れた点が、その場所の代表になる） */
 class Nodes {

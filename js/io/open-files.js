@@ -4,6 +4,7 @@
  *  レイヤには、あとで開き直せるように source を持たせる：
  *   { files: [{ name, size, lastModified, handle, ref }]（先頭が本体）, entry（ZIP の中の名前）, url（付属のサンプル）, table（CSV の読み方の設定。csv.js） }
  */
+import { ask } from '../core/background.js';
 import { detectFromText, refusal } from '../core/crs.js';
 import { num } from '../core/format.js';
 import { explain, Problem } from '../core/problem.js';
@@ -39,7 +40,7 @@ const plainName = (name) => name.normalize('NFC').toLowerCase();
 export const mainKind = (name) => MAIN[extension(name)];
 const isCompanion = (name) => extension(name) in COMPANION;
 export const isStyle = (name) => STYLES.includes(`.${extension(name)}`);
-const RASTER_FILES = ['.tif', '.tiff', '.tfw', '.tifw', '.tiffw', '.wld'], DATA_FILES = [...Object.keys(MAIN), ...Object.keys(COMPANION)].map((ext) => `.${ext}`).filter((ext) => ext !== '.ygis');
+const RASTER_FILES = ['.tif', '.tiff', '.tfw', '.tifw', '.tiffw', '.wld'], SHAPE_FILES = ['.shp', '.shx', '.dbf', '.prj', '.cpg', '.zip', '.geojson', '.json', '.kml', '.kmz'], DATA_FILES = [...Object.keys(MAIN), ...Object.keys(COMPANION)].map((ext) => `.${ext}`).filter((ext) => ext !== '.ygis');
 /** 選択画面に出すファイル：[説明, 拡張子] */
 const PICK = {
   data: ['ラスタ・シェイプファイル・GeoJSON・KML・CSV', DATA_FILES],
@@ -47,7 +48,9 @@ const PICK = {
   csv: ['CSV・TSV（文字の表）', ['.csv', '.tsv', `.${TEXT}`]],
   raster: ['DEM・DSM・DCM・空中写真（.tif）', [...RASTER_FILES, '.prj', '.zip', ...STYLES]],
   heights: ['DSM・DEM（.tif）', [...RASTER_FILES, '.prj', '.zip']],
-  areas: ['シェイプファイル・GeoJSON・KML（面）', ['.shp', '.shx', '.dbf', '.prj', '.cpg', '.zip', '.geojson', '.json', '.kml', '.kmz']],
+  rasters: ['ラスタ（.tif）', [...RASTER_FILES, '.prj', '.zip']],
+  shapes: ['シェイプファイル・GeoJSON・KML', SHAPE_FILES],
+  areas: ['シェイプファイル・GeoJSON・KML（面）', SHAPE_FILES],
   style: ['スタイルファイル（.yml・.qml）', STYLES],
   project: ['YGIS プロジェクト', ['.ygis']],
 };
@@ -177,7 +180,7 @@ export async function sortOut(entries, withTexts = entries.every(({ file }) => e
 
 /**
  * 仕分けた1組を読み込んで、レイヤの一覧にする（GeoJSON と KML は、点・線・面が混ざっていると複数になる）。CSV の job には、読み方の設定 table と座標系 epsg も要る。
- * onProgress(文, 0〜1)、signal：中止の合図、maxSize：グラフィック機能が扱える1辺のセル数、asHeight：ラスタを、写真ではなく高さとして読むか
+ * onProgress(文, 0〜1)、signal：中止の合図、maxSize：グラフィック機能が扱える1辺のセル数、asHeight：ラスタを、写真ではなく高さとして読むか（省略すると、名前や中身から見分ける）
  */
 export async function loadJob(job, options) {
   const layers = await { dem: loadRaster, shp: loadShp, geojson: loadGeoJson, kml: loadKml, csv: loadCsv }[job.kind](job, options);
@@ -188,26 +191,17 @@ export async function loadJob(job, options) {
   return layers;
 }
 
-/** 高さのラスタか、写真。asHeight：高さとして読むと分かっているか。位置の情報がどこにもないときのエラーには、noPlace を付ける */
-async function loadRaster({ file, parts, source }, { onProgress, signal, maxSize, asHeight = false }) {
-  const [world, prj] = await Promise.all([parts.world?.text(), parts.prj?.text()]), name = baseName(file.name);
-  const worker = new Worker(new URL('./raster-worker.js', import.meta.url), { type: 'module' });
-  try {
-    const { dem, photo } = await new Promise((resolve, reject) => {
-      signal.throwIfAborted();
-      signal.addEventListener('abort', () => reject(signal.reason));
-      worker.onerror = () => reject(new Problem('読み込みを始められませんでした。ページを再読み込みしてください。'));
-      worker.onmessage = ({ data }) => {
-        if (data.type === 'progress') onProgress(data.text, data.ratio);
-        else if (data.type === 'done') resolve(data);
-        else reject(Object.assign(new Problem(data.message), { noPlace: data.noPlace }));
-      };
-      worker.postMessage({ file, world, prj, asHeight: asHeight || !!kindByName(name), maxSize });
-    });
-    return [photo ? new PhotoLayer(name, photo, source) : new DemLayer(name, dem, source)];
-  } finally {
-    worker.terminate();   // 作業用のメモリをすぐに返す
-  }
+/** 高さのラスタか、写真。エラーには、noPlace（位置の情報がどこにもない）・needsWarp（投影変換をすれば使える）の印が付くことがある */
+async function loadRaster({ file, parts, source }, { maxSize, asHeight, ...progress }) {
+  const name = baseName(file.name), origin = await originOf({ file, parts }), worker = new Worker(new URL('./raster-worker.js', import.meta.url), { type: 'module' });
+  const { dem, photo } = await ask(worker, { ...origin, asHeight: asHeight ?? !!kindByName(name), maxSize }, progress);
+  return [photo ? new PhotoLayer(name, photo, source, origin) : new DemLayer(name, dem, source, origin)];
+}
+
+/** ラスタを読むのに要る、ファイルの中身 { file, world, prj（どちらも文字） } */
+export async function originOf({ file, parts }) {
+  const [world, prj] = await Promise.all([parts.world?.text(), parts.prj?.text()]);
+  return { file, world, prj };
 }
 
 /** 座標系の判別結果 → EPSG コード（分からなければ null。対応していない座標系はエラー） */

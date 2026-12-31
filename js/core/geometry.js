@@ -66,7 +66,7 @@ export function reachAcross([ax, ay], [bx, by], radius, y) {
 }
 
 /**
- * 折れ線 line のうち、点から radius 以内の所を、長さ dash・すき間 gap の破線にする → 短い折れ線の一覧。
+ * 折れ線 line のうち、点から radius 以内の所を、長さ dash・隙間 gap の破線にする → 短い折れ線の一覧。
  * 破線の位置は、line の始まりからの長さで決まるので、点を動かしても、破線は動かない
  */
 export function dashesNear([x, y], line, radius, dash, gap) {

@@ -86,6 +86,9 @@ export const TEXT_BYTES = 254;      // 文字のフィールドの長さの上�
 export const fitsEncoding = (fields, rows, encoding) => encoding !== 'shift_jis'
   || (fields.every((field) => fitsSjis(field.name)) && rows.every((row) => row.every((value) => typeof value !== 'string' || fitsSjis(value))));
 
+/** 書き出すときの文字コード：もとが Shift_JIS で、そのまま書けるなら Shift_JIS、そうでなければ UTF-8 */
+export const encodingFor = ({ encoding, fields }, rows) => (encoding === 'shift_jis' && fitsEncoding(fields, rows, encoding) ? encoding : 'utf-8');
+
 /** 値を、フィールドの幅に合わせた文字にする */
 function formatValue(value, { type, length, decimals }) {
   if (value === null || value === undefined) return '';

@@ -168,7 +168,7 @@ export class RasterTerrain {
   }
 
   /**
-   * このレイヤの色を、地面 ground（DemTerrain）に貼る面を作る（group に加える）。すき間やちらつきが出ないよう、地面と同じ網目を使う。
+   * このレイヤの色を、地面 ground（DemTerrain）に貼る面を作る（group に加える）。隙間やちらつきが出ないよう、地面と同じ網目を使う。
    * stands：地面に貼るのではなく、地面の上に木の高さだけ立てる面にするか（自分の網目を使う）。ground が null なら、地面のない所に平らに敷く
    */
   layOn(ground, { fragmentShader, stands = false, defines = {} }) {

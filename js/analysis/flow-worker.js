@@ -21,14 +21,14 @@ const JOBS = {
     ground.limit(polygons);
     return { value: null };
   },
-  /** 集水面積が least 以上の谷線 → { links: [{ line, order, area, length, top, bottom }], bridged（DEM の細いすき間を補ったセルの数） } */
+  /** 集水面積が least 以上の谷線 → { links: [{ line, order, area, length, top, bottom }], bridged（DEM の細い隙間を補ったセルの数） } */
   streams({ least }) { return { value: { links: ground.streams(ground.cellsFor(least)).map(({ count, ...link }) => ({ ...link, area: count * ground.cellArea })), bridged: ground.bridged } }; },
   /** 地点の一覧 spots = [{ point, reach, least, onLine }]（Watershed の outletAt に渡すもの。least は面積）の1つ目の、流出口 { place（座標）, area（集水面積） }（標高のない所と、解析範囲の外は null） */
   spot({ spots: [spot] }) {
     const found = outletOf(spot);
     return { value: found && { place: ground.centerOf(found.cell), area: ground.count[found.cell] * ground.cellArea } };
   },
-  /** 地点ごとの集水域 [{ rings, area, highest, lowest, slope, longest, isCut, isHoled, place（流出口の座標）, moved（地点から流出口までの距離）, bridged（DEM の細いすき間を補ったセルの数。どの地点も同じ） }]（標高のない所と、解析範囲の外は null） */
+  /** 地点ごとの集水域 [{ rings, area, highest, lowest, slope, longest, isCut, isHoled, place（流出口の座標）, moved（地点から流出口までの距離）, bridged（DEM の細い隙間を補ったセルの数。どの地点も同じ） }]（標高のない所と、解析範囲の外は null） */
   basins({ spots }, report) {
     const { bridged } = ground;
     return { value: spots.map((spot, i) => {

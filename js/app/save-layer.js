@@ -1,7 +1,7 @@
 /** シェイプファイルを新しく作る・レイヤの編集内容を保存する。元のファイルを壊さないことを最優先にし、少しでも内容が失われる上書きはしない */
 import { isPlane } from '../core/crs.js';
 import { explain, Problem } from '../core/problem.js';
-import { fitsEncoding, readDbf, TEXT_BYTES } from '../io/dbf.js';
+import { encodingFor, fitsEncoding, readDbf, TEXT_BYTES } from '../io/dbf.js';
 import { download, shapefileSet } from '../io/export-layer.js';
 import { folders } from '../io/folders.js';
 import { baseName, extension } from '../io/open-files.js';
@@ -34,8 +34,7 @@ function obstacleOf({ source, extra, encoding, damage, fields, features }) {
 
 /** 保存する中身を作り、読み直して確かめる */
 function build(data) {
-  const { geometry, fields, epsg, features } = data, rows = rowsOf(features);
-  const encoding = data.encoding === 'shift_jis' && fitsEncoding(fields, rows, 'shift_jis') ? 'shift_jis' : 'utf-8';
+  const { geometry, fields, epsg, features } = data, rows = rowsOf(features), encoding = encodingFor(data, rows);
   const { files, cut } = shapefileSet({ geometry, fields, shapes: features.map((f) => f.source), rows, epsg: isPlane(epsg) ? epsg : 4326, encoding });
   const count = features.length;
   if (readShp(files.shp.buffer).shapes.length !== count || readDbf(files.dbf.buffer).records.length !== count) throw new Problem('書き出す内容の件数が合わないため、中止しました。ファイルは変えていません。');
@@ -89,7 +88,7 @@ async function overwrite(data) {
 export async function mayWrite(folder, names, layers) {
   const found = (await Promise.all(names.map((name) => folder.getFileHandle(name).catch(() => null)))).filter(Boolean), open = found.length ? layers.flatMap(({ source }) => source?.files ?? []).filter(({ handle }) => handle) : [];
   for (const old of found) {
-    if ((await Promise.all(open.map(({ handle }) => handle.isSameEntry(old)))).includes(true)) throw new Problem(`「${old.name}」は、レイヤとして開いているファイルです。名前かフォルダを変えてください。`);
+    if ((await Promise.all(open.map(({ handle }) => handle.isSameEntry(old)))).includes(true)) throw new Problem(`「${old.name}」は、いま使っているファイルです。名前かフォルダを変えてください。`);
   }
   const sets = [...new Map(found.toReversed().map(({ name }) => [baseName(name), name])).values()].reverse();           // .shp と .dbf の両方があれば、.shp だけを見せる
   return !found.length || askOverwrite(`フォルダ「${folder.name}」に、同じ名前のファイル（${sets.join('、')}）があります。`);

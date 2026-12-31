@@ -1,5 +1,5 @@
 /** GeoJSON の読み書き */
-import { detectFromText, getCrs } from '../core/crs.js';
+import { detectFromText, isGeographic } from '../core/crs.js';
 import { mapPoints, signedArea } from '../core/geometry.js';
 import { Problem } from '../core/problem.js';
 
@@ -64,7 +64,7 @@ function typeOf(values) {
 
 /** GeoJSON（文字）を作る。epsg が緯度経度でないときは、座標系の番号も書く */
 export function writeGeoJson({ name, geometry, fields, features, epsg }) {
-  const geographic = getCrs(epsg).kind === 'geographic', digits = geographic ? 9 : 4;
+  const geographic = isGeographic(epsg), digits = geographic ? 9 : 4;
   const round = ([x, y]) => [+x.toFixed(digits), +y.toFixed(digits)];
   const type = { point: 'Point', line: 'LineString', polygon: 'Polygon' }[geometry];
   const encode = (shape) => {

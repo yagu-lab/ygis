@@ -1,31 +1,28 @@
 /**
  * DEM から等高線を作り、シェイプファイルの中身にする Web Worker。
  *  受け取る：{ data, w, h, x0, y0, rx, ry（標高の表と、左上の角・セルの大きさ）, interval, field, tolerance（点を減らすときの許容幅 m。0 なら減らさない）, epsg }
- *  返す　　：{ type: 'progress', ratio } → { type: 'done', files（shp・shx・dbf・prj・cpg のバイト列）, count（線の数）, points（点の数） } か { type: 'error', message }
+ *  返す　　：{ files（shp・shx・dbf・prj・cpg のバイト列）, count（線の数）, points（点の数） }
  *
  *  セルの中心を結ぶ升目ごとに、辺の上で標高がちょうど等高線の値になる所を求め（直線で補間）、つないでいく（マーチングスクエア法。QGIS と同じ）。
  */
+import { serve } from '../core/background.js';
 import { simplify } from '../core/geometry.js';
 import { explain, isMemoryError, Problem } from '../core/problem.js';
 import { shapefileSet } from '../io/export-layer.js';
 import { NODATA_LIMIT } from '../io/dem-format.js';
 
-self.onmessage = ({ data: job }) => {
-  try {
-    const { lines, levels, points } = trace(job);
-    if (!lines.length) throw new Problem('この間隔では、等高線が1本もできませんでした。間隔を狭くしてください。');
-    const decimals = Math.min(3, (String(job.interval).split('.')[1] ?? '').length);
-    const { files } = shapefileSet({
-      geometry: 'line', epsg: job.epsg, encoding: 'utf-8', fields: [{ name: job.field, type: 'N', length: 12, decimals }],
-      shapes: lines.map((line) => [line]), rows: levels.map((level) => [level]),
-    });
-    self.postMessage({ type: 'done', files, count: lines.length, points }, Object.values(files).map((bytes) => bytes.buffer));
-  } catch (error) {
-    self.postMessage({ type: 'error', message: isMemoryError(error) ? 'メモリが足りません。間隔を広げるか、「なめらかさ」を粗くしてください。' : explain(error) });
-  }
-};
+serve((job, { report }) => {
+  const { lines, levels, points } = trace(job, report);
+  if (!lines.length) throw new Problem('この間隔では、等高線が1本もできませんでした。間隔を狭くしてください。');
+  const decimals = Math.min(3, (String(job.interval).split('.')[1] ?? '').length);
+  const { files } = shapefileSet({
+    geometry: 'line', epsg: job.epsg, encoding: 'utf-8', fields: [{ name: job.field, type: 'N', length: 12, decimals }],
+    shapes: lines.map((line) => [line]), rows: levels.map((level) => [level]),
+  });
+  return { value: { files, count: lines.length, points }, transfer: Object.values(files).map(({ buffer }) => buffer) };
+}, (error) => (isMemoryError(error) ? 'メモリが足りません。間隔を広げるか、「なめらかさ」を粗くしてください。' : explain(error)));
 
-function trace(job) {
+function trace(job, report) {
   const { data, w, h, interval } = job;
   // 1回目：等高線（番号 n＝標高 ÷ 間隔）ごとに、升目を横切る線分がいくつあるかを数える。値がちょうど等高線の上の角は、高い側に数える
   const counts = new Map();
@@ -73,7 +70,7 @@ function trace(job) {
       points += line.length;
     }
     segments.delete(n);
-    self.postMessage({ type: 'progress', ratio: 0.2 + 0.6 * (i + 1) / numbers.length });
+    report('等高線を作っています', 0.2 + 0.6 * (i + 1) / numbers.length);
   });
   return { lines, levels, points };
 }

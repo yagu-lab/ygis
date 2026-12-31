@@ -1,7 +1,7 @@
 /** 確認・選択の小窓 */
 import { TERRAIN_FIELDS } from '../analysis/measure.js';
-import { getCrs, isPlane, planeList } from '../core/crs.js';
-import { num, short } from '../core/format.js';
+import { getCrs, isPlane, otherList, planeList } from '../core/crs.js';
+import { num } from '../core/format.js';
 import { getSetting, setSetting } from '../core/settings.js';
 import { fitsEncoding } from '../io/dbf.js';
 import { CANCEL, openDialog, option, table } from './dialog.js';
@@ -11,11 +11,15 @@ import { savePlace } from './save-place.js';
 
 const LISTED = 10;                     // 削除の確認で、名前を並べる数（残りは「ほか n 個」）
 
-/** 座標系の選択肢：平面直角座標系の第1系〜第19系 × JGD2011・JGD2000 の38種類。initial：選んでおくもの、geographic：緯度・経度も出すか */
-export function crsOptions(initial, geographic = false) {
-  const item = ({ epsg: code, zone, area }) => option(code, `第${zone}系（EPSG:${code}） ${area}`, code === initial);
+/** 一覧に出す、平面直角座標系のほかの座標系の名前 */
+export const crsLabel = (epsg) => `${getCrs(epsg).name}（EPSG:${epsg}）`;
+
+/** 座標系の選択肢：平面直角座標系の第1系〜第19系 × JGD2011・JGD2000 の38種類。initial：選んでおくもの、geographic：緯度・経度（WGS84）も、others：JGD の緯度・経度と UTM も出すか */
+export function crsOptions(initial, geographic = false, others = false) {
+  const item = ({ epsg: code, zone, datum, area }) => option(code, `第${zone}系（${others ? `${datum} / ` : ''}EPSG:${code}） ${area}`, code === initial);
   const group = (label, datum) => h('optgroup', { label }, planeList.filter((crs) => crs.datum === datum).map(item));
-  return [geographic ? option(4326, 'WGS84（緯度・経度 / EPSG:4326）', initial === 4326) : null, group('JGD2011（2011年以降の測量）', 'JGD2011'), group('JGD2000（2002〜2011年ごろの測量）', 'JGD2000')];
+  return [geographic ? option(4326, 'WGS84（緯度・経度 / EPSG:4326）', initial === 4326) : null, group('JGD2011（2011年以降の測量）', 'JGD2011'), group('JGD2000（2002〜2011年ごろの測量）', 'JGD2000'),
+    others ? h('optgroup', { label: 'そのほか' }, otherList.filter(({ epsg }) => epsg !== 4326).map(({ epsg }) => option(epsg, crsLabel(epsg), epsg === initial))) : null];
 }
 
 /** 属性の文字コードの選択肢（はじめは Shift_JIS。森林や行政の実務のデータに合わせる） */
@@ -215,6 +219,5 @@ export function askRasterExport(layer, hasView) {
   return openDialog('名前を付けてラスタをエクスポート', [
     h('p', {}, `「${layer.name}」を GeoTIFF（.tif）に書き出します。`), h('label.field', {}, '範囲', area),
     h('label.check', {}, addLayer, 'レイヤに追加する'),
-    layer.grid.step > 1 ? h('p.small', {}, `広いデータのため、${short(layer.rx)} m メッシュ（平均値）になります。`) : null,
   ], [CANCEL, ['保存先を選ぶ…', () => ({ area: area.value, addLayer: addLayer.checked }), true]]);
 }

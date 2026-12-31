@@ -16,7 +16,7 @@ const SHARP = Math.sqrt(DPI / SCREEN_DPI);        // 背景図のタイルを、
 const PIECE = 2048, LAP = 32;
 const QUALITY = 0.92;                  // JPEG の画質
 const WAIT_MS = 60;                    // 背景図のタイルが届いたかを、見に行く間隔
-const CREDIT = { size: 9, color: '#222222' }, CREDIT_GAP = 5;      // 出典の文字と、紙の端からのすき間（画面の px）
+const CREDIT = { size: 9, color: '#222222' }, CREDIT_GAP = 5;      // 出典の文字と、紙の端からの隙間（画面の px）
 
 const sleep = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); });
 

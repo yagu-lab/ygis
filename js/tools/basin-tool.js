@@ -12,7 +12,7 @@ import { notify } from '../ui/messages.js';
 
 const SNAP_PX = 8;                       // 谷線から、画面でこれだけ離れていても、合わせる px
 const GUIDE_PX = 120;                    // 吸着ガイドを見せる、カーソルからの広さ px
-const DASH_PX = 6, GAP_PX = 5;           // 吸着ガイドの、破線の長さとすき間 px
+const DASH_PX = 6, GAP_PX = 5;           // 吸着ガイドの、破線の長さと隙間 px
 const MOST_GUIDES = 20000;               // 吸着ガイドにする谷線の数の上限（多いときは、小さい沢から省く）
 const FIELD = 'ha';
 const MARKS = ['guide', 'basins', 'outlets', 'probe'];

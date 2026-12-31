@@ -27,6 +27,8 @@ import { markFound, markSelection } from './map/mark-styles.js';
 import { attachNavigation } from './map/navigation.js';
 import { ViewHistory } from './map/view-history.js';
 import { keepTool } from './processing/hydrology.js';
+import { lookInto } from './processing/raster-job.js';
+import { warpRaster } from './processing/warp-raster.js';
 import { Book } from './sheet/book.js';
 import { AttributeTable } from './ui/attribute-table.js';
 import { buildBrowserPanel } from './ui/browser-panel.js';
@@ -79,6 +81,11 @@ function start() {
 
   /** いろいろな部品から使うものを、まとめて渡すための入れ物 */
   const app = { project, view, commands, connections, selection, editor, results, status, loader, session, history, begin, book, sheet, labels: new Labels(view, project), hydrology: new Hydrology(project, selection) };
+  loader.openWarp = async (jobs) => {
+    let layers;
+    await begin('ファイルを確認できませんでした', async (progress) => { layers = await lookInto(jobs, progress); });
+    if (layers) await runTool(warpRaster, app, { raster: layers });
+  };
   const showProfile = (line, name) => { app.docks.show('profile'); app.profile.show(line, name); };
   app.digitizing = new Digitizing(editor, selection);
   app.waterFlow = new WaterFlow(app);

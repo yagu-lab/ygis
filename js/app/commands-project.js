@@ -3,6 +3,7 @@ import { pickFiles } from '../io/open-files.js';
 import { askCrs } from '../ui/dialogs.js';
 import { showAbout, showHelp } from '../ui/help.js';
 import { setMapCrs } from './layer-crs.js';
+import { openSamples } from './open-samples.js';
 
 export function registerProjectCommands(app) {
   const { project, view, commands, loader, session, history } = app;
@@ -24,7 +25,7 @@ export function registerProjectCommands(app) {
   commands.register('addVector', { label: 'ベクタレイヤを追加…', icon: 'addVector', hint: 'シェイプファイル（.shp・.zip）・GeoJSON・KML／KMZ', run: add('vector') });
   commands.register('addRaster', { label: 'ラスタレイヤを追加…', icon: 'addRaster', hint: 'DEM・DSM・DCM・SLOPE・空中写真などの GeoTIFF（.tif）', run: add('raster') });
   commands.register('addCsv', { label: 'CSVテキストレイヤを追加…', icon: 'addCsv', hint: '座標の入った表（.csv・.tsv・.txt）を、点のレイヤにします', run: async () => loader.open(await pickFiles('csv'), { withTexts: true }) });
-  commands.register('addSamples', { label: 'サンプルデータ…', icon: 'raster', hint: 'DEM・DSM・DCM・SLOPE・林種区分図', run: () => loader.openSamples() });
+  commands.register('addSamples', { label: 'サンプルデータ…', icon: 'raster', hint: 'DEM・DSM・DCM・SLOPE・林種区分図', run: () => openSamples(loader) });
 
   commands.register('setCrs', { label: '地図の座標系…', icon: 'crs', hint: '平面直角座標系の系番号と測地系を選びます（ラスタがあるときは変えられません）',
     enabled: () => !!project.epsg && !project.layers.some((l) => l.type === 'dem' || l.saved?.type === 'dem'), run: async () => {

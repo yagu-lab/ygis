@@ -1,15 +1,16 @@
 /** 地形フォロー用 DSM 変換：DSM を切り抜き、ジオイド高を足して楕円体高にし、WGS84 の GeoTIFF に書き出す */
 import { areaOf, frameOf, gridAround } from '../analysis/mosaic.js';
-import { isPlane, looksLonLat, toLonLat } from '../core/crs.js';
+import { ask, stage } from '../core/background.js';
+import { toLonLat } from '../core/crs.js';
 import { bytes, num, short } from '../core/format.js';
-import { Problem } from '../core/problem.js';
 import { breather } from '../core/turns.js';
 import { NODATA, NODATA_LIMIT } from '../io/dem-format.js';
 import { writeGeoTiff } from '../io/geotiff-writer.js';
 import { hasHeights } from '../layers/dem-layer.js';
 import { putText } from '../ui/clipboard.js';
 import { h } from '../ui/dom.js';
-import { outlinesOf, placeProblem, polygonItems } from './flight-area.js';
+import { areaProblem, epsgOf, outlinesOf, placeProblem, polygonItems } from './areas.js';
+import { rasterItems } from './raster-job.js';
 
 const GEOID_PAGE = 'https://vldb.gsi.go.jp/sokuchi/surveycalc/geoid/calcgh/calcframe.html';      // 国土地理院「ジオイド高計算」
 const NO_VALUE = -9999;                          // 出力の「値なし」（DJI Pilot 2 で読めることが確かめられている値）
@@ -20,17 +21,11 @@ const USUAL_GEOID = [20, 50];                    // 日本のジオイド高の�
 
 const known = new WeakMap();                     // DSM → 前に入れたジオイド高（起動している間だけ。解像度を変えてやり直すときのため）
 
-/** 選べる DSM・DEM（DSM を先に並べる。同じデータの複製は、1つだけ）。1枚ずつ選ぶ */
-function heightItems({ layers }) {
-  const own = layers.filter(hasHeights), singles = own.filter(({ raster }, i) => own.findIndex((layer) => layer.raster === raster) === i);
-  return ['dsm', 'dem'].flatMap((wanted) => singles.filter(({ kind }) => kind === wanted)).map((layer) => ({ name: layer.name, layers: [layer] }));
-}
-
 /** 変換する範囲：{ rings（切り抜く範囲の、外周の輪。切り抜かないなら null）, box（DSM のある所との重なり [西, 南, 東, 北]）, cell（1セルの大きさ m） } */
 function planOf({ dsm, epsg, range, margin, cell }) {
   const [{ rx, ry }] = dsm.layers, size = cell || Math.sqrt(rx * ry);
   if (!range) return { rings: null, box: frameOf(dsm.layers), cell: size };
-  const [{ epsg: own, sourceExtent }] = range.layers, { areas, box } = outlinesOf(range.features, own ?? (looksLonLat(sourceExtent) ? 4326 : epsg), epsg), reach = margin + size;          // 1セル広く取り出し、縁のセルも、まわりのセルから補間できるようにする
+  const { areas, box } = outlinesOf(range.features, epsgOf(range.layers[0], epsg), epsg), reach = margin + size;          // 1セル広く取り出し、縁のセルも、まわりのセルから補間できるようにする
   return { rings: areas.map(({ ring }) => ring), box: box ? frameOf(dsm.layers, [box[0] - reach, box[1] - reach, box[2] + reach, box[3] + reach]) : [0, 0, 0, 0], cell: size };
 }
 const isReady = ({ dsm, epsg, range, margin }) => !!dsm && !!epsg && (!range || margin >= 0);
@@ -86,29 +81,13 @@ async function gather(raster, box, cell, progress) {
 }
 
 /** 切り抜き・ジオイド高の加算・WGS84 への変換を、裏側（Web Worker）で行う */
-function convert(order, { onProgress, signal }) {
-  const worker = new Worker(new URL('../analysis/ellipsoid-worker.js', import.meta.url), { type: 'module' });
-  return new Promise((resolve, reject) => {
-    signal.throwIfAborted();
-    signal.addEventListener('abort', () => reject(signal.reason));
-    worker.onerror = () => reject(new Problem('計算を始められませんでした。ページを再読み込みしてください。'));
-    worker.onmessage = ({ data }) => {
-      if (data.type === 'progress') onProgress(data.text, data.ratio);
-      else if (data.type === 'done') resolve(data.made);
-      else reject(new Problem(data.message));
-    };
-    worker.postMessage(order, [order.grid.z.buffer]);
-  }).finally(() => worker.terminate());
-}
-
-/** 進み具合の、from〜to の分を受け持つもの */
-const stage = ({ onProgress, signal }, from, to) => ({ signal, onProgress: (text, ratio) => onProgress(text, from + (to - from) * ratio) });
+const convert = (order, progress) => ask(new Worker(new URL('../analysis/ellipsoid-worker.js', import.meta.url), { type: 'module' }), order, progress, { transfer: [order.grid.z.buffer] });
 
 export const terrainDsm = {
   id: 'terrainDsm', menu: 'raster', group: 'ラスタ変換', label: '地形フォロー用 DSM 変換（楕円体高化）', icon: 'convert', words: 'ドローン DJI Pilot 2 ジオイド高 WGS84 EPSG:4326 GeoTIFF 切り抜き',
   hint: 'DSM を切り抜き、ジオイド高を足して、DJI Pilot 2 の地形フォロー飛行で使える GeoTIFF（WGS84）に書き出します', isExport: true,
   parameters: [
-    { id: 'dsm', type: 'source', label: '入力 DSM', items: heightItems, file: 'heights', info: ['入力 DSM', '変換する DSM を、1枚だけ選びます。', '何枚かに分かれているときは、先に QGIS などで1枚に結合してください。'] },
+    { id: 'dsm', type: 'source', label: '入力 DSM', items: rasterItems(hasHeights, ['dsm', 'dem']), file: 'heights', one: true, info: ['入力 DSM', '変換する DSM を、1枚だけ選びます。', '何枚かに分かれているときは、先に「新規ラスタモザイク」で1枚に結合してください。'] },
     { id: 'epsg', type: 'crs', label: '座標系', of: 'dsm' },
     { id: 'range', type: 'source', label: '切り抜く範囲', items: polygonItems, file: 'areas', none: '切り抜かない（DSM 全体）', info: ['切り抜く範囲', '飛行範囲のポリゴンを選ぶと、その外周にバッファを加えた形で切り抜きます。', '書き出す GeoTIFF は四角形で、切り抜いた形の外側は「値なし」（−9999）になります。'] },
     { id: 'margin', type: 'number', label: 'バッファ：外側へ広げる幅（m）', value: 50, forgets: true, min: 0, max: 1000, choices: [0, 30, 50, 100], unit: 'm', usable: ({ range }) => !!range,
@@ -125,8 +104,8 @@ export const terrainDsm = {
     { id: 'name', type: 'name', label: 'ファイル名', value: ({ dsm }) => (dsm ? `${dsm.name}_DJI_WGS84` : '') },
   ],
   check(values) {
-    const { dsm, epsg, range } = values, plan = planOf(values), [own] = range?.layers ?? [];
-    return (own?.epsg && !isPlane(own.epsg) && own.sourceExtent && placeProblem(own.sourceExtent, own.epsg)) || placeProblem(frameOf(dsm.layers), epsg) || (areaOf(plan.box) ? '' : '切り抜く範囲に、DSM がありません。')
+    const { dsm, epsg, range } = values, plan = planOf(values);
+    return (range && areaProblem(range.layers[0])) || placeProblem(frameOf(dsm.layers), epsg) || (areaOf(plan.box) ? '' : '切り抜く範囲に、DSM がありません。')
       || (countOf(plan) > MOST_CELLS ? `広すぎます（約 ${num(countOf(plan) / 1e4)} 万セル）。「出力解像度」を粗くするか、切り抜く範囲を小さくしてください。` : '');
   },
   single: () => ['GeoTIFF', '.tif'],

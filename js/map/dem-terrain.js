@@ -27,7 +27,7 @@ function wallGeometry() {
   return geometry;
 }
 
-/** layer のうち、uppers（上にある DEM）で覆われているセルの表 → { data（覆われていれば 255）, w, h, step（1マスが何セル分か） }。すき間ができないよう、マス全体が覆われている所だけを数える */
+/** layer のうち、uppers（上にある DEM）で覆われているセルの表 → { data（覆われていれば 255）, w, h, step（1マスが何セル分か） }。隙間ができないよう、マス全体が覆われている所だけを数える */
 function coverOf({ drawn: { w, h, rx, ry }, x0, y0 }, uppers) {
   const step = Math.max(1, Math.ceil(Math.sqrt(w * h / MAX_COVER))), width = Math.ceil(w / step), height = Math.ceil(h / step), data = new Uint8Array(width * height);
   const wide = rx * step, tall = ry * step, limit = (value, size) => Math.max(0, Math.min(size, value));

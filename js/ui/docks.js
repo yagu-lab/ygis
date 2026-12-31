@@ -210,7 +210,7 @@ export class Docks extends Emitter {
       list.forEach((each, i) => {
         if (i) parts.push(makeSplitter(area === 'bottom' ? 'x' : 'y', 'パネルの境目', () => this.#resizeStacks(area, i)));
         const frame = this.#frameOf(each, area);
-        frame.style.flex = `${each.size * 100} 1 0`;                  // 合計が 1 に届かないと、すき間が空く
+        frame.style.flex = `${each.size * 100} 1 0`;                  // 合計が 1 に届かないと、隙間が空く
         parts.push(frame);
       });
       // 中身の位置（スクロール）が失われないよう、並びが同じなら入れ直さない
