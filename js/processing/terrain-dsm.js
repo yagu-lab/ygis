@@ -1,5 +1,5 @@
 /** 地形フォロー用 DSM 変換：DSM を切り抜き、ジオイド高を足して楕円体高にし、WGS84 の GeoTIFF に書き出す */
-import { areaOf, areNeighbors, finestOf, frameOf, gridAround, lay } from '../analysis/mosaic.js';
+import { areaOf, frameOf, gridAround } from '../analysis/mosaic.js';
 import { isPlane, looksLonLat, toLonLat } from '../core/crs.js';
 import { bytes, num, short } from '../core/format.js';
 import { Problem } from '../core/problem.js';
@@ -17,20 +17,18 @@ const CELLS = [0.5, 1, 2, 5, 10];                // 選べる出力解像度 m
 const MOST_CELLS = 8e7;                          // 出力のセルの数の上限（ブラウザのメモリを使いすぎないため）
 const HEAVY = 80 * 1048576;                      // DJI Pilot 2 で、これより大きいと読み込めないことがある（運用での実測のめやす）
 const USUAL_GEOID = [20, 50];                    // 日本のジオイド高の、おおよその範囲 m
-const BAND_ROWS = 256;                           // 一度に集める、もとの DSM の行の数
 
 const known = new WeakMap();                     // DSM → 前に入れたジオイド高（起動している間だけ。解像度を変えてやり直すときのため）
 
-/** 選べる DSM・DEM。となり合うものが何枚もあれば、つなげたものを先に並べる */
+/** 選べる DSM・DEM（DSM を先に並べる。同じデータの複製は、1つだけ）。1枚ずつ選ぶ */
 function heightItems({ layers }) {
-  const own = layers.filter(hasHeights), singles = own.filter(({ raster }, i) => own.findIndex((layer) => layer.raster === raster) === i), of = (wanted) => singles.filter(({ kind }) => kind === wanted);
-  const joined = [['dsm', 'DSM'], ['dem', 'DEM']].map(([kind, title]) => ({ title, rasters: of(kind) })).filter(({ rasters }) => areNeighbors(rasters));
-  return [...joined.map(({ title, rasters }) => ({ name: rasters[0].name, layers: rasters, label: `${title} をつなげて使う（${rasters.length} 枚）` })), ...[...of('dsm'), ...of('dem')].map((layer) => ({ name: layer.name, layers: [layer] }))];
+  const own = layers.filter(hasHeights), singles = own.filter(({ raster }, i) => own.findIndex((layer) => layer.raster === raster) === i);
+  return ['dsm', 'dem'].flatMap((wanted) => singles.filter(({ kind }) => kind === wanted)).map((layer) => ({ name: layer.name, layers: [layer] }));
 }
 
 /** 変換する範囲：{ rings（切り抜く範囲の、外周の輪。切り抜かないなら null）, box（DSM のある所との重なり [西, 南, 東, 北]）, cell（1セルの大きさ m） } */
 function planOf({ dsm, epsg, range, margin, cell }) {
-  const { rx, ry } = finestOf(dsm.layers), size = cell || Math.sqrt(rx * ry);
+  const [{ rx, ry }] = dsm.layers, size = cell || Math.sqrt(rx * ry);
   if (!range) return { rings: null, box: frameOf(dsm.layers), cell: size };
   const [{ epsg: own, sourceExtent }] = range.layers, { areas, box } = outlinesOf(range.features, own ?? (looksLonLat(sourceExtent) ? 4326 : epsg), epsg), reach = margin + size;          // 1セル広く取り出し、縁のセルも、まわりのセルから補間できるようにする
   return { rings: areas.map(({ ring }) => ring), box: box ? frameOf(dsm.layers, [box[0] - reach, box[1] - reach, box[2] + reach, box[3] + reach]) : [0, 0, 0, 0], cell: size };
@@ -63,32 +61,26 @@ function sizeNote(values) {
   return count ? `約 ${count >= 1e4 ? `${num(count / 1e4)} 万セル` : `${num(count)} セル`}・圧縮前で ${bytes(count * 4)}` : '';
 }
 
-/** DSM から、範囲 box を、1セル cell m の升目で取り出す。もとより粗いときは、その升目に入るセルの平均にする → 裏側（ellipsoid-worker.js）に渡す grid */
-async function gather(rasters, box, cell, progress) {
-  const base = finestOf(rasters), fine = gridAround(base, box), { rx, ry, x0, y0 } = fine, isOne = rasters.length === 1, rest = breather(progress);
-  const [wide, tall] = isOne ? [Math.min(fine.w, base.w - fine.left), Math.min(fine.h, base.h - fine.top)] : [fine.w, fine.h], isKept = cell <= Math.max(rx, ry) * 1.001;
+/** DSM の raster から、範囲 box を、1セル cell m の升目で取り出す。もとより粗いときは、その升目に入るセルの平均にする → 裏側（ellipsoid-worker.js）に渡す grid */
+async function gather(raster, box, cell, progress) {
+  const { data } = raster, { left, top, x0, y0, rx, ry, ...fine } = gridAround(raster, box), wide = Math.min(fine.w, raster.w - left), tall = Math.min(fine.h, raster.h - top), isKept = cell <= Math.max(rx, ry) * 1.001, rest = breather(progress);
   const size = isKept ? { rx, ry, w: wide, h: tall } : { rx: cell, ry: cell, w: Math.ceil(wide * rx / cell - 1e-6), h: Math.ceil(tall * ry / cell - 1e-6) }, { w } = size;
-  const z = new Float32Array(w * size.h).fill(NODATA), buffer = isOne ? null : new Float32Array(wide * BAND_ROWS), sum = new Float64Array(w), count = new Uint32Array(w);
+  const z = new Float32Array(w * size.h).fill(NODATA), sum = new Float64Array(w), count = new Uint32Array(w);
   const columnOf = Int32Array.from({ length: wide }, (_, i) => Math.min(w - 1, Math.floor((i + 0.5) * rx / size.rx))), rowOf = (j) => Math.min(size.h - 1, Math.floor((j + 0.5) * ry / size.ry));
-  for (let from = 0; from < tall; from += BAND_ROWS) {
-    const rows = Math.min(BAND_ROWS, tall - from), tell = (ratio) => rest(isOne ? 'DSM を読み取っています' : 'DSM をつなげています', (from + rows * ratio) / tall);
-    if (!isOne) await lay(rasters, { rx, ry, x0, y0: y0 - from * ry, w: wide, h: rows }, buffer.fill(NODATA), { start: 0, stride: wide }, tell);
-    const data = buffer ?? base.data, [start, stride] = isOne ? [(fine.top + from) * base.w + fine.left, base.w] : [0, wide];
-    for (let j = 0; j < rows; j++) {
-      const line = start + j * stride, row = rowOf(from + j);
-      if (isKept) { z.set(data.subarray(line, line + wide), row * w); continue; }
-      for (let i = 0; i < wide; i++) {
-        const height = data[line + i];
-        if (height < NODATA_LIMIT) continue;
-        sum[columnOf[i]] += height;
-        count[columnOf[i]]++;
-      }
-      if (from + j + 1 < tall && rowOf(from + j + 1) === row) continue;
-      for (let i = 0; i < w; i++) if (count[i]) z[row * w + i] = sum[i] / count[i];
-      sum.fill(0);
-      count.fill(0);
+  for (let j = 0; j < tall; j++) {
+    const line = (top + j) * raster.w + left, row = rowOf(j);
+    await rest('DSM を読み取っています', j / tall);
+    if (isKept) { z.set(data.subarray(line, line + wide), row * w); continue; }
+    for (let i = 0; i < wide; i++) {
+      const height = data[line + i];
+      if (height < NODATA_LIMIT) continue;
+      sum[columnOf[i]] += height;
+      count[columnOf[i]]++;
     }
-    await tell(1);
+    if (j + 1 < tall && rowOf(j + 1) === row) continue;
+    for (let i = 0; i < w; i++) if (count[i]) z[row * w + i] = sum[i] / count[i];
+    sum.fill(0);
+    count.fill(0);
   }
   return { ...size, z, x0, y0 };
 }
@@ -116,7 +108,7 @@ export const terrainDsm = {
   id: 'terrainDsm', menu: 'raster', group: 'ラスタ変換', label: '地形フォロー用 DSM 変換（楕円体高化）', icon: 'convert', words: 'ドローン DJI Pilot 2 ジオイド高 WGS84 EPSG:4326 GeoTIFF 切り抜き',
   hint: 'DSM を切り抜き、ジオイド高を足して、DJI Pilot 2 の地形フォロー飛行で使える GeoTIFF（WGS84）に書き出します', isExport: true,
   parameters: [
-    { id: 'dsm', type: 'source', label: '入力 DSM', items: heightItems, file: 'heights' },
+    { id: 'dsm', type: 'source', label: '入力 DSM', items: heightItems, file: 'heights', info: ['入力 DSM', '変換する DSM を、1枚だけ選びます。', '何枚かに分かれているときは、先に QGIS などで1枚に結合してください。'] },
     { id: 'epsg', type: 'crs', label: '座標系', of: 'dsm' },
     { id: 'range', type: 'source', label: '切り抜く範囲', items: polygonItems, file: 'areas', none: '切り抜かない（DSM 全体）', info: ['切り抜く範囲', '飛行範囲のポリゴンを選ぶと、その外周にバッファを加えた形で切り抜きます。', '書き出す GeoTIFF は四角形で、切り抜いた形の外側は「値なし」（−9999）になります。'] },
     { id: 'margin', type: 'number', label: 'バッファ：外側へ広げる幅（m）', value: 50, forgets: true, min: 0, max: 1000, choices: [0, 30, 50, 100], unit: 'm', usable: ({ range }) => !!range,
@@ -127,7 +119,7 @@ export const terrainDsm = {
         '「国土地理院で調べる」で開くページに、下の緯度・経度を入れると分かります（入力単位は、十進法度単位）。'] },
     { id: 'cell', type: 'choice', label: '出力解像度', value: 0, forgets: true, below: sizeNote, info: ['出力解像度', '粗くすると、ファイルが小さくなります（2 倍粗くすると、約 4 分の 1）。値は、その中に入るセルの平均になります。'],
       options({ dsm }) {
-        const own = dsm && Math.max(finestOf(dsm.layers).rx, finestOf(dsm.layers).ry);
+        const own = dsm && Math.max(dsm.layers[0].rx, dsm.layers[0].ry);
         return [[0, `元の解像度を維持${own ? `（${short(own)} m）` : ''}`], ...CELLS.filter((size) => !own || size > own * 1.001).map((size) => [size, `${size} m`])];
       } },
     { id: 'name', type: 'name', label: 'ファイル名', value: ({ dsm }) => (dsm ? `${dsm.name}_DJI_WGS84` : '') },
@@ -139,9 +131,9 @@ export const terrainDsm = {
   },
   single: () => ['GeoTIFF', '.tif'],
   async run(values, progress) {
-    const { dsm: { layers }, epsg, margin, geoid } = values, { rings, box, cell } = planOf(values);
-    known.set(layers[0], geoid);
-    const grid = await gather(layers, box, cell, stage(progress, 0, 0.25)), { low, high, lacking, ...made } = await convert({ grid, epsg, rings, margin, geoid, noData: NO_VALUE }, stage(progress, 0.25, 0.7));
+    const { dsm: { layers: [raster] }, epsg, margin, geoid } = values, { rings, box, cell } = planOf(values);
+    known.set(raster, geoid);
+    const grid = await gather(raster, box, cell, stage(progress, 0, 0.25)), { low, high, lacking, ...made } = await convert({ grid, epsg, rings, margin, geoid, noData: NO_VALUE }, stage(progress, 0.25, 0.7));
     const file = await writeGeoTiff({ ...made, epsg: 4326, noData: NO_VALUE }, stage(progress, 0.7, 1));
     return {
       sets: [{ files: { tif: file } }], summary: `${bytes(file.size)}・${num(made.w)} × ${num(made.h)} セル・楕円体高 ${num(low, 1)}〜${num(high, 1)} m${lacking ? `・範囲の約 ${num(Math.max(1, lacking * 100))}% は DSM なし` : ''}`,

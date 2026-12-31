@@ -224,12 +224,13 @@ export class Loader {
 
   /**
    * 解析・変換のツールの入力にするファイルを選んで、読み込む。レイヤには加えない → レイヤの一覧（選ばなかったら空）
-   * what：'heights'（標高のラスタ）か 'areas'（面）、progress = { onProgress(文字, 0〜1), signal }
+   * what：'heights'（標高のラスタ。1枚だけ）か 'areas'（面。何枚でも）、progress = { onProgress(文字, 0〜1), signal }
    */
   async readAside(what, progress) {
-    const { entries } = await folders.complete(await pickFiles(what)), { jobs, broken } = await sortOut(entries), isRaster = what === 'heights', layers = [];
+    const { entries } = await folders.complete(await pickFiles(what)), { jobs, broken } = await sortOut(entries), isRaster = what === 'heights', wanted = jobs.filter(({ kind }) => (kind === 'dem') === isRaster && kind !== 'csv'), layers = [];
     if (!entries.length) return [];
-    for (const job of jobs.filter(({ kind }) => (kind === 'dem') === isRaster && kind !== 'csv')) {
+    if (isRaster && wanted.length > 1) throw new Problem(`標高のラスタは、1枚だけ選んでください（${wanted.length} 枚あります）。`);
+    for (const job of wanted) {
       const loaded = await loadJob(job, { ...progress, maxSize: this.view.maxTextureSize, asHeight: true }).catch((error) => { throw error.name === 'AbortError' ? error : new Problem(`${job.file.name}：${explain(error, UNREADABLE)}`); });
       layers.push(...loaded.filter((layer) => isRaster || (layer.geometry === 'polygon' && layer.features.length)));
     }

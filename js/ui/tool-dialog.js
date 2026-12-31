@@ -3,7 +3,7 @@
  *  parameters = [{ id, type, label, value（はじめの値）, info（ⓘ に出す説明 [題, 段落…]）, shown(値) → 出すか, usable(値) → 使えるか（使えない間は、灰色にする）, below(値) → 欄の下に添える部品, … }]。info から後ろは省ける。
  *  label・options などの関数は、ほかの欄を変えるたびに呼ばれる。渡す「値」には、自分より前の欄までが入っている。
  *   'layer'　：レイヤを選ぶ。accepts(レイヤ) → 選べるか、prefer(project) → 選択中のレイヤが選べないときに、最初に選んでおくもの
- *   'source'：もとのデータを、レイヤか、ファイル（レイヤには加えない）から選ぶ。items(project) → [{ name, layers, label（一覧に出す文字。省くと name） }]、file：選べるファイル（open-files.js の PICK の名前）、none：「使わない」の文字（省くと、必ず選ぶ）
+ *   'source'：もとのデータを、レイヤか、ファイル（レイヤには加えない）から選ぶ。items(project) → [{ name, layers }]、file：選べるファイル（open-files.js の PICK の名前）、none：「使わない」の文字（省くと、必ず選ぶ）
  *     　　　　 値は { name, layers, features（面のときの、対象の地物。選択した地物だけにもできる） }。使わないときと、まだ選んでいないときは null
  *   'crs'　 ：'source' の欄 of の座標系。情報から自動で決まり、選び直せる。geographic：緯度・経度も選べるか
  *   'number'：数字。min・max・choices（候補）・unit・example（空欄のときに見せる例）・recall(値) → 書き換えられるまで入れておく数（なければ null）・beside：欄の右に置く部品を作る関数
