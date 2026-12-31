@@ -1,5 +1,5 @@
 /**
- * 図形どうしの位置の関係：近いか（重なる・触れる・一定の距離以内）と、すっぽり含むか。空間検索で使う。
+ * 図形どうしの位置の関係：近いか（重なる・触れる・一定の距離以内）・すっぽり含むか・どれだけ離れているか。空間検索と、重ね合わせ（overlay.js）で使う。
  *  座標は平面直角座標 m。図形の持ち方は io/shapefile.js と同じ（点は点の一覧、線は折れ線の一覧、面は輪の一覧の一覧）。
  *  TOUCH（0.1 mm）より近い所は、触れているとみなす（となり合う面の、座標の計算の端数で、結果が変わらないように）。
  *  頂点の多い線や面でも速いように、辺を、範囲の木（Boxes）にまとめて、関係のない所を飛ばしながら調べる。
@@ -8,11 +8,10 @@ import { TOUCH } from '../core/topology.js';
 
 const BRANCH = 8;                      // 木の1つの節に、いくつまとめるか
 
-/** 2つの範囲（a の i 番目と b の j 番目）が、reach 以内にあるか */
-function areNear(a, i, b, j, reach) {
-  const dx = Math.max(0, a[i] - b[j + 2], b[j] - a[i + 2]), dy = Math.max(0, a[i + 1] - b[j + 3], b[j + 1] - a[i + 3]);
-  return dx * dx + dy * dy <= reach * reach;
-}
+/** 2つの範囲（a の i 番目と b の j 番目）の間の距離 */
+const gapOf = (a, i, b, j) => Math.hypot(Math.max(0, a[i] - b[j + 2], b[j] - a[i + 2]), Math.max(0, a[i + 1] - b[j + 3], b[j + 1] - a[i + 3]));
+/** 2つの範囲が、reach 以内にあるか */
+const areNear = (a, i, b, j, reach) => gapOf(a, i, b, j) <= reach;
 
 /** 範囲の木：範囲 [西, 南, 東, 北]… の並びを、隣どうし BRANCH 個ずつ囲んでいく（並びの近いものほど、場所も近いとよい） */
 class Boxes {
@@ -48,12 +47,22 @@ class Boxes {
     for (let k = from; k < to; k++) if (this.search(box, reach, visit, level - 1, k)) return true;
     return false;
   }
+
+  /** 範囲 box に近いものから順に、measure(番号, ここまでの一番近い距離) で距離を測る → 一番近い距離（reach 以内になければ reach） */
+  nearest(box, reach, measure, level = this.top, i = 0) {
+    if (!level) return Math.min(reach, measure(i, reach));
+    const [from, to] = this.inside(level, i), below = this.levels[level - 1], inside = [];
+    for (let k = from; k < to; k++) inside.push([gapOf(below, k * 4, box, 0), k]);
+    inside.sort(([p], [q]) => p - q);
+    for (const [gap, k] of inside) if (gap < reach) reach = this.nearest(box, reach, measure, level - 1, k);
+    return reach;
+  }
 }
 
 const boxAt = (table, k) => [Math.min(table[k], table[k + 2]), Math.min(table[k + 1], table[k + 3]), Math.max(table[k], table[k + 2]), Math.max(table[k + 1], table[k + 3])];
 
 /** 点 (x, y) から線分 t の k 番目までの距離の2乗と、一番近い所の位置（線分の始まりから 0〜1） */
-function footOn(t, k, x, y) {
+export function footOn(t, k, x, y) {
   const dx = t[k + 2] - t[k], dy = t[k + 3] - t[k + 1], along = Math.min(1, Math.max(0, ((x - t[k]) * dx + (y - t[k + 1]) * dy) / (dx * dx + dy * dy || 1)));
   return { gap: (x - t[k] - dx * along) ** 2 + (y - t[k + 1] - dy * along) ** 2, along };
 }
@@ -81,16 +90,19 @@ class Part {
     this.box = this.tree.levels.at(-1);
   }
 
-  /** ほかのものの辺と、reach 以内にある所があるか */
-  meets(other, reach, a = this.tree.top, i = 0, b = other.tree.top, j = 0) {
+  /** ほかのものの辺と、囲む範囲が reach 以内にある組を、visit(自分の辺の位置, 相手の辺の位置) に渡す。visit が true を返したら、そこでやめる → やめたか */
+  pairs(other, reach, visit, a = this.tree.top, i = 0, b = other.tree.top, j = 0) {
     if (!areNear(this.tree.levels[a], i * 4, other.tree.levels[b], j * 4, reach)) return false;
-    if (!a && !b) {
-      const s = this.edges, t = other.edges, p = i * 4, q = j * 4, least = reach * reach;
-      return crossing(s, p, t, q) >= 0 || footOn(t, q, s[p], s[p + 1]).gap <= least || footOn(t, q, s[p + 2], s[p + 3]).gap <= least || footOn(s, p, t[q], t[q + 1]).gap <= least || footOn(s, p, t[q + 2], t[q + 3]).gap <= least;
-    }
+    if (!a && !b) return visit(i * 4, j * 4) === true;
     const [from, to] = a >= b ? this.tree.inside(a, i) : other.tree.inside(b, j);
-    for (let k = from; k < to; k++) if (a >= b ? this.meets(other, reach, a - 1, k, b, j) : this.meets(other, reach, a, i, b - 1, k)) return true;
+    for (let k = from; k < to; k++) if (a >= b ? this.pairs(other, reach, visit, a - 1, k, b, j) : this.pairs(other, reach, visit, a, i, b - 1, k)) return true;
     return false;
+  }
+
+  /** ほかのものの辺と、reach 以内にある所があるか */
+  meets(other, reach) {
+    const s = this.edges, t = other.edges, least = reach * reach;
+    return this.pairs(other, reach, (p, q) => crossing(s, p, t, q) >= 0 || footOn(t, q, s[p], s[p + 1]).gap <= least || footOn(t, q, s[p + 2], s[p + 3]).gap <= least || footOn(s, p, t[q], t[q + 1]).gap <= least || footOn(s, p, t[q + 2], t[q + 3]).gap <= least);
   }
 
   /** 初めの点 */
@@ -108,9 +120,17 @@ class Part {
     return inside;
   }
 
-  /** 辺の k 番目を、図形 parts の辺と交わる所・触れる所で区切って、それぞれの真ん中の点を visit(x, y, 辺が近くにないか) に渡す。visit が false を返したら、そこでやめる → 最後まで調べたか */
-  eachPiece(k, parts, visit) {
-    const { edges } = this, [ax, ay, bx, by] = edges.subarray(k, k + 4), length = Math.hypot(bx - ax, by - ay), box = boxAt(edges, k), cuts = [0, 1];
+  /** ほかのものの辺との、一番近い所の距離（reach 以内になければ reach） */
+  gapTo(other, reach) {
+    return this.tree.nearest(other.box, reach, (i, best) => other.tree.nearest(boxAt(this.edges, i * 4), best, (j) => {
+      const s = this.edges, t = other.edges, p = i * 4, q = j * 4;
+      return crossing(s, p, t, q) >= 0 ? 0 : Math.sqrt(Math.min(footOn(t, q, s[p], s[p + 1]).gap, footOn(t, q, s[p + 2], s[p + 3]).gap, footOn(s, p, t[q], t[q + 1]).gap, footOn(s, p, t[q + 2], t[q + 3]).gap));
+    }));
+  }
+
+  /** 辺の k 番目を、図形 parts の辺と交わる所・触れる所で区切る → { cuts：区切る位置（辺の始まりから 0〜1。小さい順で、両端も入る）, isFree：parts の辺が、近くにないか } */
+  cutsOn(k, parts) {
+    const { edges } = this, box = boxAt(edges, k), cuts = [0, 1];
     let isFree = true;
     for (const { edges: other, tree } of parts) {
       tree.search(box, TOUCH, (i) => {
@@ -120,7 +140,12 @@ class Part {
         for (const end of [j, j + 2]) { const { gap, along } = footOn(edges, k, other[end], other[end + 1]); if (gap <= TOUCH * TOUCH) cuts.push(along); }
       });
     }
-    cuts.sort((p, q) => p - q);
+    return { cuts: cuts.sort((p, q) => p - q), isFree };
+  }
+
+  /** 辺の k 番目を cutsOn で区切って、それぞれの真ん中の点を visit(x, y, 辺が近くにないか) に渡す。visit が false を返したら、そこでやめる → 最後まで調べたか */
+  eachPiece(k, parts, visit) {
+    const [ax, ay, bx, by] = this.edges.subarray(k, k + 4), length = Math.hypot(bx - ax, by - ay), { cuts, isFree } = this.cutsOn(k, parts);
     for (let c = 1; c < cuts.length; c++) {
       if (length && (cuts[c] - cuts[c - 1]) * length <= 2 * TOUCH) continue;
       const middle = (cuts[c] + cuts[c - 1]) / 2;
@@ -132,24 +157,27 @@ class Part {
 }
 
 /** 図形 → ひとつながりのものの一覧 */
-function partsOf(geometry, shape) {
+export function partsOf(geometry, shape) {
   if (geometry === 'point') return shape.map((point) => new Part([[point]], false));
   return geometry === 'line' ? shape.map((line) => new Part([line], false)) : shape.map((rings) => new Part(rings, true));
 }
 
 /** 図形 a と b が、reach m 以内にあるか（重なる・触れるを含む） */
-const isNear = (a, b, reach) => a.some((p) => b.some((q) => areNear(p.box, 0, q.box, 0, reach) && (p.meets(q, reach) || p.holds(...q.start) || q.holds(...p.start))));        // 辺が離れていれば、片方がもう片方の中にすっぽり入っているかは、1点で決まる
+export const isNear = (a, b, reach = TOUCH) => a.some((p) => b.some((q) => areNear(p.box, 0, q.box, 0, reach) && (p.meets(q, reach) || p.holds(...q.start) || q.holds(...p.start))));        // 辺が離れていれば、片方がもう片方の中にすっぽり入っているかは、1点で決まる
 
-const EDGE = 0, INSIDE = 1, OUTSIDE = 2;
+/** 図形 a と b の、一番近い所の距離 m（重なっていれば 0、reach 以内になければ reach） */
+export const gapBetween = (a, b, reach) => a.reduce((best, p) => b.reduce((near, q) => (near && gapOf(p.box, 0, q.box, 0) < near ? (p.holds(...q.start) || q.holds(...p.start) ? 0 : p.gapTo(q, near)) : near), best), reach);
+
+export const EDGE = 0, INSIDE = 1, OUTSIDE = 2;
 /** 点が、面 areas の縁の上・中・外の、どれか */
-function placeOf(areas, x, y) {
+export function placeOf(areas, x, y) {
   const at = [x, y, x, y];
   if (areas.some(({ edges, tree }) => tree.search(at, TOUCH, (i) => footOn(edges, i * 4, x, y).gap <= TOUCH * TOUCH))) return EDGE;
   return areas.some((area) => area.holds(x, y)) ? INSIDE : OUTSIDE;
 }
 
 /** 面 areas が、図形 parts をすっぽり含むか（縁に触れていてもよい。縁の上だけにあるものは、含まない。QGIS の「含む」と同じ） */
-function covers(areas, parts) {
+export function covers(areas, parts) {
   let hasInside = false;
   for (const part of parts) {
     let last = EDGE;
@@ -172,7 +200,7 @@ function covers(areas, parts) {
 
 /** 空間検索で選べる関係 → { label, needs（面でなければならない側。'target'：選ぶ側、'base'：基準の側）, test(選ぶ側, 基準, 距離 m) } */
 export const RELATIONS = {
-  meets: { label: '交差する', test: (target, base) => isNear(target, base, TOUCH) },
+  meets: { label: '交差する', test: (target, base) => isNear(target, base) },
   within: { label: '中に含まれる', needs: 'base', test: (target, base) => covers(base, target) },
   contains: { label: '中に含む', needs: 'target', test: (target, base) => covers(target, base) },
   near: { label: '一定の距離以内', test: (target, base, reach) => isNear(target, base, reach + TOUCH) },
@@ -184,16 +212,34 @@ function neighborly(features) {
   return Array.from({ length: columns }, (_, i) => sorted.slice(i * size, (i + 1) * size).sort((p, q) => middle(p, 1) - middle(q, 1))).flat();
 }
 
+/** 地物の一覧（どれも { box }）から、場所の近いものを探す */
+export class Finder {
+  constructor(features) {
+    this.list = neighborly(features);
+    this.tree = new Boxes(Float64Array.from(this.list.flatMap(({ box }) => box)));
+  }
+
+  /** 範囲 box の reach 以内にある地物を、test(地物) に渡す。test が true を返したら、そこでやめる → やめたか */
+  some(box, reach, test) { return this.list.length > 0 && this.tree.search(box, reach, (i) => test(this.list[i])); }
+
+  /** 範囲 box に近い地物から順に、measure(地物, ここまでの一番近い距離) で距離を測る → { feature：一番近い地物, gap } か、reach より近いものがなければ null */
+  nearest(box, reach, measure) {
+    let feature = null;
+    const gap = this.list.length ? this.tree.nearest(box, reach, (i, best) => { const own = measure(this.list[i], best); if (own < best) feature = this.list[i]; return own; }) : reach;
+    return feature && { feature, gap };
+  }
+}
+
 /**
  * 基準の地物を決めて、関係を調べる関数を作る → (地物) → どれか1つでも、その関係にあるか。自分自身とは比べない
  * geometry・baseGeometry：選ぶ側と基準の側の図形の種類、base：基準の地物の一覧、relation：RELATIONS の名前、reach：'near' のときの距離 m
  */
 export function relationTo(base, { geometry, baseGeometry, relation, reach = 0 }) {
-  const list = neighborly(base.filter(({ shape }) => shape)), tree = new Boxes(Float64Array.from(list.flatMap(({ box }) => box))), made = new Map(), { test } = RELATIONS[relation], margin = relation === 'near' ? reach + TOUCH : TOUCH;
+  const finder = new Finder(base.filter(({ shape }) => shape)), made = new Map(), { test } = RELATIONS[relation], margin = relation === 'near' ? reach + TOUCH : TOUCH;
   const baseParts = (feature) => { if (!made.has(feature)) made.set(feature, partsOf(baseGeometry, feature.shape)); return made.get(feature); };
   return (feature) => {
-    if (!feature.shape || !list.length) return false;
+    if (!feature.shape) return false;
     let own = null;
-    return tree.search(feature.box, margin, (i) => list[i] !== feature && test(own ??= partsOf(geometry, feature.shape), baseParts(list[i]), reach));
+    return finder.some(feature.box, margin, (other) => other !== feature && test(own ??= partsOf(geometry, feature.shape), baseParts(other), reach));
   };
 }

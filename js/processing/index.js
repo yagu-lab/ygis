@@ -14,19 +14,23 @@
  *  }
  *  ここに置くのは、小窓で設定を決めて、データから新しい値や形を作るものだけ。表示や計測の道具（断面図・地物情報など）は「ビュー」、書き出しは「レイヤ」と右クリック、地図を見ながら進める解析（水流・集水域。hydrology.js を、専用のパネルから使う）はツールバーにある。
  */
+import { buffer } from './buffer.js';
 import { calculate } from './calculate.js';
+import { clip } from './clip.js';
 import { contour } from './contour.js';
 import { flightKml } from './flight-kml.js';
+import { joinPlace } from './join-place.js';
 import { joinTable } from './join-table.js';
 import { mask } from './mask.js';
 import { mergeLayers } from './merge-layers.js';
+import { intersect, union } from './overlap.js';
 import { rasterMosaic } from './raster-mosaic.js';
 import { hillshade, slope } from './relief.js';
 import { terrainDsm } from './terrain-dsm.js';
 import { warpRaster } from './warp-raster.js';
 import { warpVector } from './warp-vector.js';
 
-export const TOOLS = [calculate, contour, hillshade, slope, rasterMosaic, mask, warpRaster, terrainDsm, warpVector, mergeLayers, joinTable, flightKml];
+export const TOOLS = [calculate, contour, hillshade, slope, rasterMosaic, mask, warpRaster, terrainDsm, buffer, clip, intersect, union, warpVector, mergeLayers, joinTable, joinPlace, flightKml];
 
 /** 分類ごとの一覧 [[分類, [ツール]]]。menu：省くと全部（ツールボックス用）、'raster'・'vector' なら、そのメニューに出すものだけ */
 export const toolGroups = (menu = null) => [...Map.groupBy(TOOLS.filter((tool) => !menu || tool.menu === menu), ({ group }) => group)];

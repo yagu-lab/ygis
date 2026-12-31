@@ -1,9 +1,8 @@
 /** テーブル結合：キー（林班と小班など）の値が同じ行を、CSV や、ほかのレイヤの属性から探して、その項目を加えた、新しいファイルを作る */
 import { num } from '../core/format.js';
-import { uniqueNames } from '../io/columns.js';
 import { isNumeric } from '../layers/vector-layer.js';
 import { epsgOf } from './areas.js';
-import { crsProblem, FORMAT, heightNote, shortenedNote, vectorItems, vectorSet } from './vectors.js';
+import { crsProblem, FORMAT, heightNote, shortenedNote, sideBySide, vectorItems, vectorSet } from './vectors.js';
 
 const SHOWN = 3;                                 // 一致しなかったキーを、説明に並べる数
 const SAMPLE = 2000;                             // キーの見当をつけるときに見る行の数
@@ -66,8 +65,7 @@ function joined({ vector, table, keys, columns }) {
       if (hit) wanted.add(key); else missing.push(key);
       return [...layer.fields.map((_, k) => feature.values[k] ?? null), ...columns.map((k) => hit?.values[k] ?? null)];
     });
-    const chosen = [...layer.fields, ...columns.map((k) => fields[k])], names = uniqueNames(chosen.map(({ name }) => name));
-    kept.set(vector, { table, keys, columns, value: { fields: chosen.map((field, k) => ({ ...field, name: names[k] })), rows, encoding: layer.data.encoding, matched: rows.length - missing.length, missing, repeats: [...wanted].reduce((sum, key) => sum + found.get(key).length - 1, 0) } });
+    kept.set(vector, { table, keys, columns, value: { fields: sideBySide(layer.fields, columns.map((k) => fields[k])), rows, encoding: layer.data.encoding, matched: rows.length - missing.length, missing, repeats: [...wanted].reduce((sum, key) => sum + found.get(key).length - 1, 0) } });
   }
   return kept.get(vector).value;
 }

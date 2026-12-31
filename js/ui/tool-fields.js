@@ -21,7 +21,7 @@ export const FIELDS = {
     const input = h('select', {}, layers.map((layer, i) => option(i, layer.name, layer === first)));
     return { input, read: () => layers[input.value] };
   },
-  source({ items, none, blank, label, ...spec }, { project, selection, open, changed }, _, given) {
+  source({ items, none, blank, unlike, label, ...spec }, { project, selection, open, changed }, _, given) {
     const list = items(project), found = [selection.layer, project.selected].map((wanted) => list.findIndex(({ layers }) => layers.includes(wanted))).find((at) => at >= 0);
     const input = h('select'), part = h('input', { type: 'checkbox', checked: true, onchange: () => changed() }), partText = h('span'), partRow = h('label.check', {}, part, partText);
     let known = {};
@@ -30,6 +30,7 @@ export const FIELDS = {
       input.value = at ?? '';
     };
     const addFiles = (layers) => {
+      isChosen = true;
       const [{ name }] = layers;
       list.push({ name, layers, label: `${name}${layers.length > 1 ? ` ほか ${layers.length - 1}` : ''}（ファイル）` });
       show(list.length - 1);
@@ -37,13 +38,14 @@ export const FIELDS = {
     show(blank ? undefined : found ?? (list.length === 1 || (list.length && !none) ? 0 : undefined));                  // 省ける欄は、迷わず決められるときだけ、はじめから選んでおく
     const at = given ? list.findIndex(({ layers }) => layers[0] === given[0]) : -1;
     if (at >= 0) show(at); else if (given) addFiles(given);
+    let isChosen = !unlike;                    // unlike の欄は、選び直されるまで、その欄と違うレイヤを、自動で選んでおく
     const files = filePicker(spec, { open, changed }, addFiles);
     /** 選んである点・線・面のレイヤで、選択されている地物（すべてか、なければ空） */
     const chosenIn = ({ layers }) => {
       const [layer] = layers, isPart = layers.length === 1 && layer.features && selection.layer?.data === layer.data && selection.features.size < layer.features.length;
       return isPart ? layer.features.filter((feature) => selection.features.has(feature)) : [];
     };
-    input.addEventListener('input', () => files.tell(''));
+    input.addEventListener('input', () => { files.tell(''); isChosen = true; });
     return {
       input, beside: files.button, below: [files.status, partRow], close: files.close,
       read() {
@@ -53,7 +55,11 @@ export const FIELDS = {
         if (known.item !== item || known.isOnly !== isOnly) known = { item, isOnly, value: { name, layers, ...(layers[0].features && { features: isOnly ? chosenIn(item) : layers.flatMap(({ features }) => features) }) } };          // 同じものを選んでいる間は、同じ値を返す（面の広さなどを、何度も計算しないように）
         return known.value;
       },
-      sync() {
+      sync(values) {
+        if (!isChosen) {
+          const others = list.flatMap(({ layers: [layer] }, i) => (layer.data === values[unlike]?.layers[0].data ? [] : [i])), picked = others.filter((i) => project.picked.includes(list[i].layers[0]));
+          show([picked, others].find(({ length }) => length === 1)?.[0]);
+        }
         const item = list[input.value], count = item ? chosenIn(item).length : 0;
         partRow.hidden = !count;
         partText.textContent = `選択した地物だけ（${num(count)} 件）`;

@@ -3,14 +3,14 @@
  *  parameters = [{ id, type, label, value（はじめの値）, info（ⓘ に出す説明 [題, 段落…]）, shown(値) → 出すか, usable(値) → 使えるか（使えない間は、灰色にする）, below(値) → 欄の下に添える部品, … }]。info から後ろは省ける。
  *  label・options などの関数は、ほかの欄を変えるたびに呼ばれる。渡す「値」には、自分より前の欄までが入っている。
  *   'layer'　：レイヤを選ぶ。accepts(レイヤ) → 選べるか、prefer(project) → 選択中のレイヤが選べないときに、最初に選んでおくもの
- *   'source'：もとのデータを、レイヤか、ファイル（レイヤには加えない）から選ぶ。items(project) → [{ name, layers }]、file：選べるファイル（loader.js の readAside）、one：1枚だけか、mixed：座標系の違うファイルをまとめて選べるか、none：「使わない」の文字（省くと、必ず選ぶ）、blank：はじめは何も選ばずに、出しておく文字
+ *   'source'：もとのデータを、レイヤか、ファイル（レイヤには加えない）から選ぶ。items(project) → [{ name, layers }]、file：選べるファイル（loader.js の readAside）、one：1枚だけか、mixed：座標系の違うファイルをまとめて選べるか、none：「使わない」の文字（省くと、必ず選ぶ）、blank：はじめは何も選ばずに、出しておく文字、unlike：前の 'source' の欄（はじめは、それと違うレイヤを選んでおく。1つに決まらないときは、選ばずにおく）
  *     　　　　 値は { name, layers, features（面のときの、対象の地物。選択した地物だけにもできる） }。使わないときと、まだ選んでいないときは null
  *   'crs'　 ：'source' などの欄 of の座標系。情報から自動で決まり、選び直せる（座標系の違うファイルをまとめて選んだときは null で、ファイルごとの情報を使う）。of がなければ、選んでもらう座標系で、value(値, project) が、選び直されるまでの初めのもの。geographic：緯度・経度（WGS84）も、others：UTM なども選べるか
  *   'rasters'：いくつものラスタの一覧（順番に意味がある）。starts(project) → 初めから入れておくもの、items：'source' と同じ、stateOf(ラスタ, 一覧) → { text（説明）, trouble（使えない理由。よければ空） }。値は { name, layers }（空なら null）
  *   'formula'：ラスタの式。items：'source' と同じ、start(値, ラスタの一覧 [{ name, layer }]) → ひな型の式（key(値) が変わるたびに入れ直す）。値は { text, layers（式で使うラスタ）, names（その名前）, trouble（計算できない理由） }
  *   'layers'：同じ種類（点・線・面）のレイヤを、いくつも選ぶ一覧。items・file：'source' と同じ。値は { name, layers, groups：[{ layer, features（使う地物） }] }（空なら null）
  *   'keys'　：2つの 'source' の欄 of = [左, 右] を結び付ける、フィールドの組。guess(左のレイヤ, 右のレイヤ) → はじめの値。値は [[左の列の番号, 右の列の番号]…]
- *   'columns'：'source' の欄 of のフィールドから、いくつも選ぶ。except：'keys' の欄（キーにしたものは、はじめは外しておく）。値は列の番号の一覧
+ *   'columns'：'source' の欄 of のフィールドから、いくつも選ぶ。except：'keys' の欄（キーにしたものは、はじめは外しておく）、accepts(フィールド, 値) → 選べるか、mayBeEmpty(値) → 1つも選ばなくてよいか（どれも省ける）。値は列の番号の一覧
  *   'number'：数字。min・max・choices（候補）・unit・example（空欄のときに見せる例。関数でもよい）・blank（空欄のときの値。省くと、空欄にはできない）・recall(値) → 書き換えられるまで入れておく数（なければ null）・beside：欄の右に置く部品を作る関数
  *   'text'　：文字　／　'check'：チェック　／　'choice'：選択肢。options(値) → [[値, 文字]]
  *   'name'　：書き出すファイルとレイヤの名前。value(値) → 書き換えられるまで、自動で付ける名前。どのツールにも1つ必要

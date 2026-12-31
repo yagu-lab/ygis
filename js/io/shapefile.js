@@ -5,7 +5,7 @@
  *   線 line　　… [[[x, y], …], …]（ふつうは1本）
  *   面 polygon … [[外側の輪, 穴の輪, …], …]（ふつうは1つ。輪の始点と終点は同じ点）
  */
-import { insideRing, signedArea } from '../core/geometry.js';
+import { insideTester, signedArea } from '../core/geometry.js';
 import { Problem } from '../core/problem.js';
 
 const KINDS = { 1: 'point', 8: 'point', 3: 'line', 5: 'polygon' };
@@ -54,13 +54,17 @@ function groupRings(rings) {
   if (rings.length < 2) return rings.map((ring) => [ring]);
   const areas = rings.map(signedArea);
   const outward = areas.some((a) => a < 0) ? -1 : 1;     // すべて逆回りで書かれたファイルにも合わせる
-  const polygons = rings.filter((_, i) => areas[i] * outward > 0).map((ring) => [ring]);
+  const polygons = [], outers = [];                      // outers：外側の輪。小さい順に並べて、穴を、それを囲む一番小さい輪に付ける
+  const add = (list) => {
+    for (const [ring, area] of list) { const polygon = [ring]; polygons.push(polygon); outers.push({ polygon, size: Math.abs(area), holds: null }); }
+    outers.sort((a, b) => a.size - b.size);
+  };
+  add(rings.flatMap((ring, i) => (areas[i] * outward > 0 ? [[ring, areas[i]]] : [])));
   rings.forEach((ring, i) => {
     if (areas[i] * outward > 0) return;
     const probe = ring.filter((_, k) => k % Math.ceil(ring.length / 9) === 0);      // 縁が接していても迷わないよう、数点の多数決で決める
-    const owners = polygons.filter(([outer]) => probe.filter((p) => insideRing(p, outer)).length * 2 > probe.length);
-    const owner = owners.sort((a, b) => Math.abs(signedArea(a[0])) - Math.abs(signedArea(b[0])))[0];
-    if (owner) owner.push(ring); else polygons.push([ring]);
+    const owner = outers.find((outer) => probe.filter(outer.holds ??= insideTester(outer.polygon[0])).length * 2 > probe.length);
+    if (owner) owner.polygon.push(ring); else add([[ring, areas[i]]]);
   });
   return polygons;
 }

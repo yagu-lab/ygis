@@ -1,4 +1,5 @@
-/** 点・線・面のデータから、新しいデータを作るツールに共通の部品（warp-vector.js・merge-layers.js・join-table.js） */
+/** 点・線・面のデータから、新しいデータを作るツールに共通の部品 */
+import { uniqueNames } from '../io/columns.js';
 import { encodingFor, renamedIn, writtenNames } from '../io/dbf.js';
 import { encodeLayer } from '../io/export-layer.js';
 import { renameFields } from '../layers/vector-layer.js';
@@ -9,6 +10,12 @@ export const vectorItems = ({ layers }) => layers.filter(({ type, features }) =>
 
 /** 「ファイル形式」の欄 */
 export const FORMAT = { id: 'format', type: 'choice', label: 'ファイル形式', value: 'shp', options: () => [['shp', 'シェイプファイル（.shp）'], ['geojson', 'GeoJSON（.geojson）']] };
+
+/** いくつかのフィールドの一覧を、横に並べて1つにする（同じ名前の2つ目からは、番号を付ける） */
+export function sideBySide(...lists) {
+  const fields = lists.flat(), names = uniqueNames(fields.map(({ name }) => name));
+  return fields.map((field, k) => ({ ...field, name: names[k] }));
+}
 
 /** もとの encoding（文字コード）と、書き出す fields・rows → シェイプファイルにすると短くなる、フィールドの名前の説明（なければ空） */
 export function shortenedNote({ encoding, fields, rows }) {

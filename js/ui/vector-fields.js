@@ -71,24 +71,28 @@ export function keyPairs({ of: [left, right], guess }, { changed }) {
   };
 }
 
+const NO_KEYS = [];
 /** 'columns'：表から加える項目。はじめは、キー（except の欄）のほかの、すべて */
-export function columnChecks({ of, except, label }, { changed }) {
+export function columnChecks({ of, except, accepts = () => true, mayBeEmpty = () => false, label }, { changed }) {
   const list = h('div.check-list'), all = (isOn) => h('button', { type: 'button', onclick: () => { boxes.forEach((box) => { box.checked = isOn; }); value = null; changed(); } }, isOn ? 'すべて選ぶ' : 'すべて外す');
-  let table, keys = [], boxes = [], value = null;
+  let table, keys = NO_KEYS, boxes = [], value = null, isFree = false;
   list.addEventListener('input', () => { value = null; });
   return {
-    input: list, below: h('div.check-tools', {}, all(true), all(false)), read: () => value ??= boxes.flatMap(({ checked }, k) => (checked ? [k] : [])),
+    input: list, below: h('div.check-tools', {}, all(true), all(false)), read: () => value ??= boxes.flatMap(({ checked, disabled }, k) => (checked && !disabled ? [k] : [])),
     sync(values) {
-      const next = values[of]?.layers[0];
-      if (next === table && values[except] === keys) return;
-      const used = new Set(values[except].map(([, k]) => k)), before = next === table ? new Set(keys.map(([, k]) => k)) : null;
-      if (!before) {
-        boxes = (next?.fields ?? []).map(() => h('input', { type: 'checkbox', checked: true }));
-        list.replaceChildren(...boxes.map((box, k) => h('label.check', {}, box, h('span', {}, next.fields[k].name))));
+      const next = values[of]?.layers[0], now = values[except] ?? NO_KEYS;
+      isFree = mayBeEmpty(values);
+      if (next !== table || now !== keys) {
+        const used = new Set(now.map(([, k]) => k)), before = next === table ? new Set(keys.map(([, k]) => k)) : null;
+        if (!before) {
+          boxes = (next?.fields ?? []).map(() => h('input', { type: 'checkbox', checked: true }));
+          list.replaceChildren(...boxes.map((box, k) => h('label.check', {}, box, h('span', {}, next.fields[k].name))));
+        }
+        boxes.forEach((box, k) => { if (used.has(k)) box.checked = false; else if (before?.has(k)) box.checked = true; });          // キーにした項目は外し、キーでなくなった項目は戻す
+        [table, keys, value] = [next, now, null];
       }
-      boxes.forEach((box, k) => { if (used.has(k)) box.checked = false; else if (before?.has(k)) box.checked = true; });          // キーにした項目は外し、キーでなくなった項目は戻す
-      [table, keys, value] = [next, values[except], null];
+      boxes.forEach((box, k) => { const isOut = !accepts(next.fields[k], values); if (box.disabled !== isOut) { box.disabled = isOut; value = null; } });
     },
-    problem: (given) => (given.length ? '' : `「${label}」を選んでください。`),
+    problem: (given) => (given.length || isFree ? '' : `「${label}」を選んでください。`),
   };
 }

@@ -121,7 +121,7 @@ const ORDER_ITEMS = ['removeLayer', 'moveTop', 'moveBottom', 'wrapGroup'];
 /** レイヤパネルの右クリック。点・線・面、ラスタ、背景図、グループ、ファイルの見つからないレイヤで、中身が違う */
 const LAYER_MENUS = {
   vector: (app) => ['zoomLayer', 'zoomSelection', 'featureCount', 'layerLabels', opacityMenu(app), null, 'renameLayer', 'duplicateLayer', ...ORDER_ITEMS, null,
-    'openTable', 'toggleEdit', { label: '結合', icon: 'joinTable', items: ['joinTable'] }, null,
+    'openTable', 'toggleEdit', { label: '結合', icon: 'joinTable', items: ['joinTable', 'joinPlace'] }, null,
     { label: 'レイヤの CRS', icon: 'crs', items: ['layerCrs', 'crsFromLayer'] }, { label: 'エクスポート', icon: 'export', items: ['exportLayer'] }, { label: 'スタイル', icon: 'style', items: STYLE_ITEMS }, null, 'layerProperties'],
   dem: (app) => ['zoomLayer', 'zoomNative', 'stretchView', null, kindMenu(app), opacityMenu(app), null, 'renameLayer', 'duplicateLayer', ...ORDER_ITEMS, null,
     { label: 'レイヤの CRS', icon: 'crs', items: ['layerCrs'] }, { label: 'エクスポート', icon: 'export', items: ['exportRaster'] },

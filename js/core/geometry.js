@@ -20,6 +20,25 @@ export function insideRing([x, y], ring) {
   return inside;
 }
 
+/** insideRing を、同じ輪で何度も使うときのもの → (点) → 輪の中にあるか。頂点の多い輪でも速いように、辺を、南北の帯に分けておく */
+export function insideTester(ring) {
+  const box = growBox(ring), [, south, , north] = box, count = Math.min(5000, Math.ceil(ring.length / 8)), bandOf = (y) => Math.min(count - 1, Math.floor((y - south) / (north - south || 1) * count)), bands = Array.from({ length: count }, () => []);
+  ring.forEach((end, i) => {
+    const start = ring.at(i - 1), rows = [bandOf(start[1]), bandOf(end[1])].sort((a, b) => a - b);
+    for (let row = rows[0]; row <= rows[1]; row++) bands[row].push(start, end);
+  });
+  return (point) => {
+    if (!inBox(point, box)) return false;
+    const [x, y] = point, band = bands[bandOf(y)];
+    let inside = false;
+    for (let i = 0; i < band.length; i += 2) {
+      const [xi, yi] = band[i + 1], [xj, yj] = band[i];
+      if ((yi > y) !== (yj > y) && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) inside = !inside;
+    }
+    return inside;
+  };
+}
+
 /** 点が面（外側の輪と穴）の中にあるか */
 export const insidePolygon = (point, [outer, ...holes]) => insideRing(point, outer) && !holes.some((hole) => insideRing(point, hole));
 
