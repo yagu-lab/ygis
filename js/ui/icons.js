@@ -18,6 +18,7 @@ const BADGE = '<rect x="12" y="12" width="11" height="11" rx="2.200" fill="#2630
 const STAR_SMALL = '<path class="f-yellow" d="m17.500 11.500 1.700 3.500 3.900.5-2.800 2.700.7 3.800-3.500-1.900-3.500 1.900.7-3.800-2.800-2.700 3.900-.5z"/>';
 const CROSS_SMALL = '<path d="m14 14 7.500 7.500m0-7.500L14 21.500" stroke="#fff" stroke-width="5"/><path class="s-red" d="m14 14 7.500 7.500m0-7.500L14 21.500" stroke-width="2.800"/>';
 const PAGE = '<path class="f-white" d="M3 4h18v16H3z"/>';
+const LENS_SMALL = '<path d="m18.800 18.800 3.400 3.400" stroke-width="2.400"/><circle class="f-white" cx="15.500" cy="15.500" r="4.700"/>';
 const LENS = '<path d="m15.5 15.5 5 5" stroke-width="2.4"/><circle class="f-white" cx="10" cy="10" r="6.5"/>';
 
 const ICONS = {
@@ -37,6 +38,8 @@ const ICONS = {
   fillRing: `${BLOB}<path d="M7.500 9c0-2 1.500-2.500 3.500-2.300s3.500.8 3 3-1.500 3-3.500 3-3-1.700-3-3.700z" fill="#2f6b3c"/>${STAR_SMALL}`,
   deleteRing: `${BLOB}<path class="f-white" d="M7.500 9c0-2 1.500-2.500 3.500-2.300s3.500.8 3 3-1.500 3-3.500 3-3-1.700-3-3.700z"/>${CROSS_SMALL}`,
   splitFeature: `${BLOB}<path d="m2.500 16.500 17-13" stroke="#fff" stroke-width="3"/><path d="m2.500 16.500 17-13" stroke-dasharray="2.600 2"/><path d="m13 11.500 5.500 6M20.500 11l-6 6.500" stroke-width="1.700"/><circle class="f-red" cx="20" cy="19.700" r="2.500"/><circle class="f-red" cx="13.300" cy="19.700" r="2.500"/>`,
+  mergeLayers: '<path class="f-green" d="M2.500 3.500h9v6.500h-9z"/><path class="f-yellow" d="M2.500 14h9v6.500h-9z"/><path class="f-blue" d="M16 8.500h5.500V16H16z"/><path d="M11.500 6.700c2.500 0 2 5.500 4.500 5.500M11.500 17.300c2.500 0 2-5 4.500-5"/>',
+  joinTable: '<path class="f-white" d="M2.500 5h8v14h-8zM13.500 5h8v14h-8z"/><path class="f-blue" d="M2.500 5h8v4h-8z"/><path class="f-green" d="M13.500 5h8v4h-8z"/><path d="M2.500 9h8M2.500 14h8M13.500 9h8M13.500 14h8"/><path class="s-red" d="M8 11.500h8" stroke-width="2.200"/>',
   mergeFeatures: '<path class="f-green" d="M2.500 9C2.500 5 5 3.500 8 4s2.500 1 4 1 2.500-1.500 5-1 4.500 3 4.500 7-1.500 8-5 8.500-3-1-4.500-1-3 1.500-5.500.5-4-6-4-10z"/><path d="M12 5.500v12.500" stroke-width="1.700"/><path d="M9.300 8h5.400M9.300 11.700h5.400M9.300 15.400h5.400" stroke-width="1.700"/>',
   undo: '<path d="M8 5 3.5 9.5 8 14" stroke-width="2.2"/><path d="M4 9.5h10a5.5 5.5 0 0 1 0 11h-4" stroke-width="2.2"/>',
   redo: '<path d="m16 5 4.5 4.5L16 14" stroke-width="2.2"/><path d="M20 9.5H10a5.5 5.5 0 0 0 0 11h4" stroke-width="2.2"/>',
@@ -97,6 +100,8 @@ const ICONS = {
   star: '<path class="f-yellow" d="m12 2.5 2.9 6.2 6.8.8-5 4.6 1.4 6.700L12 17.400l-6.1 3.4 1.4-6.7-5-4.6 6.8-.8z"/>',
   addStar: `<path class="f-yellow" d="m10 2 2.5 5.4 5.9.7-4.4 4 1.2 5.9-5.2-3-5.2 3L6 12.100l-4.4-4 5.9-.7z"/>${PLUS_SMALL}`,
   refresh: '<path d="M20 12a8 8 0 1 1-2.3-5.7" stroke="#2f73b7" stroke-width="2.4"/><path class="f-blue" d="M20.5 2.500v6.300h-6.300z"/>',
+  searchValues: `${TABLE}${LENS_SMALL}`,
+  searchPlaces: `<path class="f-green" d="M3 3.500h9.500V13H3z"/><path class="f-yellow" d="M9 7.500h11.500V17H9z" fill-opacity=".85"/>${LENS_SMALL}`,
   filter: '<path class="f-blue" d="M3 4h18l-7 8.500V20l-4-2.500v-5z"/>',
   gear: '<path class="f-blue" d="m10.3 2.5-.5 2.6-2 .9-2.2-1.5-2 2 1.5 2.2-.8 2-2.6.5v2.800l2.6.5.8 2-1.5 2.2 2 2 2.2-1.5 2 .9.5 2.600h2.900l.5-2.6 2-.9 2.2 1.5 2-2-1.5-2.2.8-2 2.6-.5V11l-2.6-.5-.8-2 1.5-2.2-2-2L15.7 6l-2-.9-.5-2.600z"/><circle class="f-white" cx="11.8" cy="12.5" r="3.2"/>',
   float: '<path class="f-white" d="M8 3h13v11H8z"/><path class="f-white" d="M3 9h12v12H3z"/><path class="f-blue" d="M3 9h12v3H3z"/>',

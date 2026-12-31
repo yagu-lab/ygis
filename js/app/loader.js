@@ -8,6 +8,7 @@ import { usableTable } from '../io/csv.js';
 import { folders } from '../io/folders.js';
 import { isStyle, loadJob, pickFiles, sortOut, UNREADABLE } from '../io/open-files.js';
 import { applySaved } from '../io/project-file.js';
+import { readTableFile } from '../io/table-file.js';
 import { kindByName, RASTER_KINDS } from '../layers/dem-layer.js';
 import { TileLayer } from '../layers/tile-layer.js';
 import { GEOMETRY_NAMES, VectorLayer } from '../layers/vector-layer.js';
@@ -232,10 +233,15 @@ export class Loader {
 
   /**
    * 解析・変換のツールの入力にするファイルを選んで、読み込む。レイヤには加えない → レイヤの一覧（選ばなかったら空）
-   * what：'heights'（標高のラスタ）・'rasters'（写真も含むラスタ。値はまだ読まず、大きさ・位置・座標系だけを調べた RasterFile にする）・'areas'（面）・'shapes'（点・線・面）、
+   * what：'heights'（標高のラスタ）・'rasters'（写真も含むラスタ。値はまだ読まず、大きさ・位置・座標系だけを調べた RasterFile にする）・'areas'（面）・'shapes'（点・線・面）・'tables'（座標のない表。いつも1つだけ）、
    * progress = { onProgress(文字, 0〜1), signal }、one：1枚だけか、mixed：座標系の違うものが混ざっていてもよいか
    */
   async readAside(what, progress, { one = false, mixed = false } = {}) {
+    if (what === 'tables') {
+      const picked = await pickFiles(what);
+      if (picked.length > 1) throw new Problem(`1つだけ選んでください（${picked.length} つあります）。`);
+      return Promise.all(picked.map((entry) => readTableFile(entry, progress)));
+    }
     const { entries } = await folders.complete(await pickFiles(what)), { jobs, broken } = await sortOut(entries), isRaster = ['heights', 'rasters'].includes(what), wanted = jobs.filter(({ kind }) => (kind === 'dem') === isRaster && kind !== 'csv');
     if (!entries.length) return [];
     if (one && wanted.length > 1) throw new Problem(`1枚だけ選んでください（${wanted.length} 枚あります）。`);

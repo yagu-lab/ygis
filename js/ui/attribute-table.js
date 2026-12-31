@@ -2,8 +2,7 @@
  * 属性テーブル：1つのレイヤの、すべての地物の属性の一覧。地図と同じ「選択」を見るので、どちらで選んでも、もう一方がそろって変わる。
  *  画面に見えている行だけを作るので、何万件あっても軽い。編集中のレイヤでは、セルをダブルクリックして書き換えたり、式でまとめて計算したりできる。
  */
-import { compile, MEASURES } from '../analysis/expression.js';
-import { measureShape } from '../analysis/measure.js';
+import { evaluator } from '../analysis/evaluate.js';
 import { num } from '../core/format.js';
 import { meetsBox } from '../core/geometry.js';
 import { explain, Problem } from '../core/problem.js';
@@ -11,6 +10,7 @@ import { inTurns } from '../core/turns.js';
 import { isNumeric } from '../layers/vector-layer.js';
 import { option } from './dialog.js';
 import { h } from './dom.js';
+import { partsButton } from './expression-parts.js';
 import { fieldInput, fitValue, showValue } from './field-input.js';
 import { icon } from './icons.js';
 import { opensMenu } from './menu.js';
@@ -21,7 +21,7 @@ const ROW = 25;                        // 1行の高さ px（panels.css の .tab
 const SPARE = 8;                       // 見えている範囲の上下に、余分に作っておく行の数
 const SAMPLE = 60;                     // 列の幅を決めるために調べる行の数
 const SETTLE_MS = 200;                 // 地図を動かし終えてから、「地図に見えている地物」を調べ直すまでの時間
-const TOOLS = ['toggleEdit', 'saveEdits', null, 'draw', 'deleteFeatures', 'cutFeatures', 'copyFeatures', 'pasteFeatures', null, 'selectAll', 'selectInvert', 'clearSelection', 'zoomSelection', null, 'addField', 'removeField', 'layerLabels'];
+const TOOLS = ['toggleEdit', 'saveEdits', null, 'draw', 'deleteFeatures', 'cutFeatures', 'copyFeatures', 'pasteFeatures', null, 'searchValues', 'selectAll', 'selectInvert', 'clearSelection', 'zoomSelection', null, 'addField', 'removeField', 'layerLabels'];
 const FILTERS = { all: 'すべての地物を表示', chosen: '選択地物のみ表示', view: '地図に見えている地物のみ表示' };
 const SAMPLES = [['小数2けたに丸める', 'round( , 2)'], ['ha にする（÷ 10000）', ' / 10000'], ['条件で分ける', "if( > 0, 'はい', 'いいえ')"], ['空欄を 0 とみなす', 'coalesce( , 0)'], ['文字をつなぐ', " || '-' || "]];
 
@@ -285,13 +285,7 @@ export class AttributeTable {
     this.target = h('select', { 'aria-label': '更新するフィールド', title: '更新するフィールド' });
     this.formula = h('input', { type: 'text', placeholder: '式（例：$斜面積 / 10000）', 'aria-label': '式', autocomplete: 'off', spellcheck: false,
       title: '数・\'文字\'・フィールド名・$計測値・関数・+ - * / が使えます', onkeydown: (ev) => { if (ev.key === 'Enter' && !ev.isComposing) this.#calculate(false); } });
-    const insert = (text) => { this.formula.setRangeText(text, this.formula.selectionStart, this.formula.selectionEnd, 'end'); this.formula.focus(); };
-    const nameOf = (name) => (/^[\p{L}_][\p{L}\p{N}_]*$/u.test(name) ? name : `"${name}"`);
-    const parts = opensMenu(h('button', { type: 'button', title: '式の部品' }, 'ε ▾'), () => [
-      { heading: '計測値' }, ...MEASURES[this.#layer.geometry].map(([name, hint]) => ({ label: `$${name}　${hint}`, run: () => insert(`$${name}`) })), { label: '$id　番号（1から）', run: () => insert('$id') },
-      null, { label: 'フィールドの値', items: () => this.#layer.fields.map(({ name }) => ({ label: name, run: () => insert(nameOf(name)) })) },
-      { label: 'よく使う形', items: () => SAMPLES.map(([label, text]) => ({ label: `${label}　${text}`, run: () => insert(text) })) },
-    ]);
+    const parts = partsButton(this.formula, () => this.#layer, SAMPLES);
     this.updateAll = h('button', { type: 'button', onclick: () => this.#calculate(false) });
     this.updateChosen = h('button', { type: 'button', onclick: () => this.#calculate(true) }, '選択対象を更新');
     this.calculator = h('div.panel-tools.calculator', {}, icon('calculator'), this.target, '=', parts, this.formula, this.updateAll, this.updateChosen);
@@ -300,22 +294,20 @@ export class AttributeTable {
 
   /** 式を計算して、選んだフィールドに入れる。onlyChosen：選んだ地物だけか */
   async #calculate(onlyChosen) {
-    const layer = this.#layer, { fields, features, geometry } = layer, numbers = this.#numbers, column = fields.findIndex(({ name }) => name === this.target.value), field = fields[column];
+    const layer = this.#layer, { fields, features } = layer, numbers = this.#numbers, column = fields.findIndex(({ name }) => name === this.target.value), field = fields[column];
     const targets = onlyChosen ? features.filter((feature) => this.selection.features.has(feature)) : [...this.#rows];
-    let run;
+    let valueOf;
     try {
-      run = compile(this.formula.value, fields, geometry);
+      valueOf = evaluator(layer, this.formula.value, this.project.terrain, this.results.settings.span);
     } catch (error) {
       notify('warning', 'この式は計算できません', explain(error));
       return;
     }
     await this.begin('計算できませんでした', async (progress) => {
-      const surface = this.project.terrain, { span } = this.results.settings, values = [];
+      const values = [];
       let unfit = 0;
       await inTurns(targets, (feature) => {
-        let result;
-        const value = run(feature.values, numbers.get(feature), () => (result ??= feature.shape && measureShape(geometry, feature.shape, surface, span)));
-        const fitted = fitValue(value, field);
+        const value = valueOf(feature, numbers.get(feature)), fitted = fitValue(value, field);
         if (fitted === null && value !== null) unfit++;
         values.push(fitted);
       }, progress, '計算しています');

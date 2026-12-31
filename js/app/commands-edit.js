@@ -1,5 +1,8 @@
 /** コマンドの登録：編集・選択・計測 */
 import { notify } from '../ui/messages.js';
+import { searchPlaces } from '../ui/place-search.js';
+import { searchable } from '../ui/search-window.js';
+import { searchValues } from '../ui/value-search.js';
 import { FeatureClipboard } from './feature-clipboard.js';
 
 export function registerEditCommands(app) {
@@ -55,6 +58,9 @@ export function registerEditCommands(app) {
     selection.set(layer, layer.features.filter((f) => !now.has(f)));
   } });
   commands.register('clearSelection', { label: 'すべて選択解除', icon: 'clearSelection', key: 'Ctrl+Shift+A', enabled: () => !!selection.layer, run: () => selection.clear() });
+  const canSearch = () => searchable(project).some(({ features }) => features.length);
+  commands.register('searchValues', { label: '属性検索…', short: '属性検索', icon: 'searchValues', hint: 'フィールドの値や面積・長さの条件に合う地物を選びます', enabled: canSearch, run: () => searchValues(app) });
+  commands.register('searchPlaces', { label: '空間検索…', short: '空間検索', icon: 'searchPlaces', hint: 'ほかのレイヤと重なる・近くにあるなど、位置の関係で地物を選びます', enabled: canSearch, run: () => searchPlaces(app) });
   commands.register('zoomSelection', { label: '選択地物へズーム', icon: 'zoomSelection', enabled: () => chosen().some((f) => f.box), run: () => view.zoomTo(selection.extent) });
 
   // ---- 調べる・測る ----

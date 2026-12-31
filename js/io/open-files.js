@@ -51,6 +51,7 @@ const PICK = {
   rasters: ['ラスタ（.tif）', [...RASTER_FILES, '.prj', '.zip']],
   shapes: ['シェイプファイル・GeoJSON・KML', SHAPE_FILES],
   areas: ['シェイプファイル・GeoJSON・KML（面）', SHAPE_FILES],
+  tables: ['CSV・TSV・テキスト・.dbf（表）', ['.csv', '.tsv', `.${TEXT}`, '.dbf']],
   style: ['スタイルファイル（.yml・.qml）', STYLES],
   project: ['YGIS プロジェクト', ['.ygis']],
 };

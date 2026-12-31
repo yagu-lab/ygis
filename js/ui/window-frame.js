@@ -30,15 +30,15 @@ export function placeWindow(node, { x, y, w, h: tall }) {
 
 /**
  * 小窓（dialog）を、題（bar）のドラッグで動かし、端や角のドラッグで大きさを変えられるようにする。題のダブルクリックで、初めの大きさと位置に戻る。
- * key：大きさと位置を覚えておく名前、size：初めの [幅, 高さ]、least：小さくできる限度 [幅, 高さ]
+ * key：大きさと位置を覚えておく名前、size：初めの [幅, 高さ]、least：小さくできる限度 [幅, 高さ]、atRight：初めは、画面の右に寄せて置くか（地図の真ん中が隠れないように。ふつうは中央）
  */
-export function makeWindow(dialog, bar, { key, size: [width, height], least }) {
+export function makeWindow(dialog, bar, { key, size: [width, height], least, atRight = false }) {
   let box = getSetting(key, null);
-  const centered = () => {
+  const first = () => {
     const w = Math.min(width, innerWidth - 24), tall = Math.min(height, innerHeight - 24);
-    return { x: Math.round((innerWidth - w) / 2), y: Math.round((innerHeight - tall) / 2), w, h: tall };
+    return { x: atRight ? innerWidth - w - 12 : Math.round((innerWidth - w) / 2), y: Math.round((innerHeight - tall) / 2), w, h: tall };
   };
-  const show = () => placeWindow(dialog, box ?? centered());
+  const show = () => placeWindow(dialog, box ?? first());
   const read = () => { const { left: x, top: y, width: w, height: tall } = dialog.getBoundingClientRect(); return { x, y, w, h: tall }; };
   const write = (next) => { box = next; show(); }, done = () => { box = read(); setSetting(key, box); };
   bar.addEventListener('pointerdown', (start) => {

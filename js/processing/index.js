@@ -6,6 +6,7 @@
  *  ツール = {
  *    id, menu（'raster' か 'vector'。「ラスタ」「ベクタ」のどちらのメニューに出すか。どちらにも出さなければ省く）, group（ツールボックスとメニューの分類）, isTop（メニューでは、分類の外の、一番上に出すか）, label, icon, hint, words（検索で見つけるための、ほかの呼び名）,
  *    obstacle(project) → いま使えない理由（使えるなら空）,
+ *    given(project) → 設定の小窓に、はじめから入れておく値 { 欄の id: 値 },
  *    parameters = 設定の一覧（順に並ぶ。書き方は js/ui/tool-dialog.js）,
  *    note(値, project) → 設定の下に出す説明, check(値, project) → 使えない設定の理由（よければ空）,
  *    isExport（ファイルに書き出すだけで、レイヤには加えないか。関数 (値, project) でもよい）, single(値) → 1つのファイルだけを書き出すなら [種類の説明, 拡張子]（場所と名前を選んで保存する。省くか null なら、選んだフォルダに書き出す）,
@@ -16,14 +17,16 @@
 import { calculate } from './calculate.js';
 import { contour } from './contour.js';
 import { flightKml } from './flight-kml.js';
+import { joinTable } from './join-table.js';
 import { mask } from './mask.js';
+import { mergeLayers } from './merge-layers.js';
 import { rasterMosaic } from './raster-mosaic.js';
 import { hillshade, slope } from './relief.js';
 import { terrainDsm } from './terrain-dsm.js';
 import { warpRaster } from './warp-raster.js';
 import { warpVector } from './warp-vector.js';
 
-export const TOOLS = [calculate, contour, hillshade, slope, rasterMosaic, mask, warpRaster, terrainDsm, warpVector, flightKml];
+export const TOOLS = [calculate, contour, hillshade, slope, rasterMosaic, mask, warpRaster, terrainDsm, warpVector, mergeLayers, joinTable, flightKml];
 
 /** 分類ごとの一覧 [[分類, [ツール]]]。menu：省くと全部（ツールボックス用）、'raster'・'vector' なら、そのメニューに出すものだけ */
 export const toolGroups = (menu = null) => [...Map.groupBy(TOOLS.filter((tool) => !menu || tool.menu === menu), ({ group }) => group)];

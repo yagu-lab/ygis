@@ -221,38 +221,58 @@ function skipText(faults) {
   return `${num(faults.length)} 行をスキップしました（${counts.join('、')}）：${numbers} 行目${faults.length > SHOWN_ROWS ? ' など' : ''}`;
 }
 
-/** 全体を読む → { fields, features, note（読まなかった行の説明。なければ空） }。epsg：座標系、progress：進み具合（core/turns.js） */
-export async function readCsv(bytes, table, epsg, progress) {
-  const text = decode(bytes, table.encoding), rest = breather(progress), isGeographic = getCrs(epsg).kind === 'geographic';
-  const lines = [];
+/** 全体を行に分ける → { names：フィールドの名前, titles：1行目にあった名前（なければ空の一覧）, lines：データの行（rowsOf と同じ） } */
+async function linesOf(bytes, table, rest) {
+  const text = decode(bytes, table.encoding), lines = [];
   let titles = table.header ? null : [], width = 0, done = 0;
   for (const line of rowsOf(text, table.delimiter)) {
     if (titles) lines.push(line); else titles = line.cells;
     width = Math.max(width, line.cells.length);
     if (++done % 500 === 0) await rest('表を読み込んでいます', 0.3);
   }
-  const names = uniqueNames(Array.from({ length: width }, (_, k) => titles?.[k] ?? '')), [xAt, yAt] = [table.x, table.y].map((name) => names.indexOf(name));
+  if (!lines.length) throw new Problem('データの行がありません。');
+  return { names: uniqueNames(Array.from({ length: width }, (_, k) => titles[k] ?? '')), titles, lines };
+}
+
+/** 行の文字を、フィールドの型に合わせた値にする → { fields, rows：値の並びの一覧 }。all：行ごとの、文字の並び。from：進み具合の、始まりの割合 */
+async function valuesOf(all, { names, titles }, rest, from) {
+  const columns = names.map((name) => new Column(name)), rows = [];
+  for (const [i, cells] of all.entries()) {
+    cells.forEach((cell, k) => columns[k].see(cell));
+    if (i % 500 === 0) await rest('属性を読み取っています', from);
+  }
+  const used = columns.map((_, k) => k).filter((k) => titles[k] || !columns[k].isEmpty);         // 名前も値もない列（表計算ソフトが付ける、余分な区切り）は除く
+  for (const [i, cells] of all.entries()) {
+    rows.push(used.map((k) => columns[k].valueOf(cells[k])));
+    if (i % 500 === 0) await rest('属性を読み取っています', from + (1 - from) * i / all.length);
+  }
+  return { fields: used.map((k) => columns[k].field), rows };
+}
+
+/** 座標のない、ただの表として読む → { fields, rows } */
+export async function readTable(bytes, progress) {
+  const rest = breather(progress), table = await linesOf(bytes, guessTable(bytes), rest);
+  return valuesOf(table.lines.map(({ cells }) => cells), table, rest, 0.4);
+}
+
+/** 点のデータとして、全体を読む → { fields, features, note（読まなかった行の説明。なければ空） }。epsg：座標系、progress：進み具合（core/turns.js） */
+export async function readCsv(bytes, table, epsg, progress) {
+  const rest = breather(progress), isGeographic = getCrs(epsg).kind === 'geographic', whole = await linesOf(bytes, table, rest), { names, lines } = whole, [xAt, yAt] = [table.x, table.y].map((name) => names.indexOf(name));
   const lacking = [table.x, table.y].find((name) => !names.includes(name));
   if (lacking) throw new Problem(`フィールド「${lacking}」がありません。`);
-  if (!lines.length) throw new Problem('データの行がありません。');
 
-  const columns = names.map((name) => new Column(name)), kept = [], faults = [];
+  const shapes = [], kept = [], faults = [];
   for (const [i, { cells, row }] of lines.entries()) {
     const x = toCoordinate(cells[xAt]), y = toCoordinate(cells[yAt]), fault = faultOf(x, y, isGeographic);
     if (fault) faults.push([row, fault]);
     else {
-      kept.push({ shape: [[x, y]], cells });
-      cells.forEach((cell, k) => columns[k].see(cell));
+      shapes.push([[x, y]]);
+      kept.push(cells);
     }
     if (i % 500 === 0) await rest('座標を読み取っています', 0.4 + 0.3 * i / lines.length);
   }
   if (!kept.length) throw new Problem(`座標を読み取れる行がありません（${faults[0][1]}：${num(faults.length)} 行）。X・Y のフィールドと、座標参照系を確認してください。`);
 
-  const used = columns.map((_, k) => k).filter((k) => titles?.[k] || !columns[k].isEmpty);         // 名前も値もない列（表計算ソフトが付ける、余分な区切り）は除く
-  const features = [];
-  for (const [i, { shape, cells }] of kept.entries()) {
-    features.push({ shape, values: used.map((k) => columns[k].valueOf(cells[k])) });
-    if (i % 500 === 0) await rest('属性を読み取っています', 0.7 + 0.3 * i / kept.length);
-  }
-  return { fields: used.map((k) => columns[k].field), features, note: faults.length ? skipText(faults) : '' };
+  const { fields, rows } = await valuesOf(kept, whole, rest, 0.7);
+  return { fields, features: rows.map((values, i) => ({ shape: shapes[i], values })), note: faults.length ? skipText(faults) : '' };
 }

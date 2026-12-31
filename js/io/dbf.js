@@ -61,7 +61,7 @@ export function readDbf(buffer, cpg = '') {
       if (!Number.isFinite(value)) return null;                 // 「****」など
       return Number.isInteger(value) && !Number.isSafeInteger(value) ? text : value;   // けた数の多い番号は、そのまま文字で持つ
     }
-    if (field.type === 'D') return /^\d{8}$/.test(text) ? `${text.slice(0, 4)}-${text.slice(4, 6)}-${text.slice(6)}` : null;
+    if (field.type === 'D') return /^\d{8}$/.test(text) && Number(text) ? `${text.slice(0, 4)}-${text.slice(4, 6)}-${text.slice(6)}` : null;           // 「00000000」は、空欄（QGIS などが書く形）
     if (field.type === 'L') return /[TtYy]/.test(text) ? true : /[FfNn]/.test(text) ? false : null;
     return text;
   };
@@ -91,7 +91,7 @@ export const encodingFor = ({ encoding, fields }, rows) => (encoding === 'shift_
 
 /** 値を、フィールドの幅に合わせた文字にする */
 function formatValue(value, { type, length, decimals }) {
-  if (value === null || value === undefined) return '';
+  if (value === null || value === undefined) return type === 'L' ? '?' : '';           // ブール値の空欄を空白で書くと、QGIS では「いいえ」になる
   if (type === 'D') return String(value).replaceAll('-', '').slice(0, 8);
   if (type === 'L') return value ? 'T' : 'F';
   if (type === 'C') return String(value);
@@ -117,15 +117,10 @@ function plan(field, values, encoding) {
   return { type: 'N', length: Math.min(Math.max(20, own), Math.max(need, own)), decimals };
 }
 
-/**
- * .dbf を作る。fields = [{ name, type, length, decimals }]、rows = [値の並び]
- * → { bytes, renamed：短くしたフィールド名 [[元の名前, 書き出した名前]], cut：長すぎて、終わりを切った文字のあるフィールドの名前 }
- */
-export function writeDbf(fields, rows, encoding) {
-  // フィールドが1つもない .dbf は多くの GIS で開けないので、番号のフィールドを付ける
-  if (!fields.length) return writeDbf([{ name: 'id', type: 'N', length: 10, decimals: 0 }], rows.map((_, i) => [i + 1]), encoding);
-  const used = new Set(), renamed = [], decoder = new TextDecoder(encoding);
-  const names = fields.map(({ name: full }) => {
+/** .dbf に書くときの、フィールドの名前（長いものは短くし、重なるものには番号を付ける） → [{ name, bytes }] */
+export function writtenNames(fields, encoding) {
+  const used = new Set(), decoder = new TextDecoder(encoding);
+  return fields.map(({ name: full }) => {
     const name = encodeText(full, encoding).length > NAME_BYTES ? shortName(full) : full;
     let bytes = encodeText(name, encoding, NAME_BYTES);
     for (let k = 1; used.has(decoder.decode(bytes).toUpperCase()); k++) {
@@ -134,10 +129,21 @@ export function writeDbf(fields, rows, encoding) {
     }
     const written = decoder.decode(bytes);
     used.add(written.toUpperCase());
-    if (written !== full) renamed.push([full, written]);
-    return bytes;
+    return { name: written, bytes };
   });
-  const plans = fields.map((field, k) => plan(field, rows.map((row) => row[k]), encoding));
+}
+
+/** 短くなる名前 → [[元の名前, 書き出す名前]…] */
+export const renamedIn = (fields, names) => fields.flatMap(({ name }, k) => (name === names[k].name ? [] : [[name, names[k].name]]));
+
+/**
+ * .dbf を作る。fields = [{ name, type, length, decimals }]、rows = [値の並び]
+ * → { bytes, renamed：短くしたフィールド名 [[元の名前, 書き出した名前]], cut：長すぎて、終わりを切った文字のあるフィールドの名前 }
+ */
+export function writeDbf(fields, rows, encoding) {
+  // フィールドが1つもない .dbf は多くの GIS で開けないので、番号のフィールドを付ける
+  if (!fields.length) return writeDbf([{ name: 'id', type: 'N', length: 10, decimals: 0 }], rows.map((_, i) => [i + 1]), encoding);
+  const names = writtenNames(fields, encoding), plans = fields.map((field, k) => plan(field, rows.map((row) => row[k]), encoding));
   const recordLength = 1 + plans.reduce((sum, p) => sum + p.length, 0), headerLength = 33 + fields.length * 32;
   const bytes = new Uint8Array(headerLength + rows.length * recordLength + 1).fill(32, headerLength), view = new DataView(bytes.buffer);
   const now = new Date();
@@ -148,7 +154,7 @@ export function writeDbf(fields, rows, encoding) {
   bytes[29] = encoding === 'shift_jis' ? LDID_SJIS : 0;
   plans.forEach((p, k) => {
     const at = 32 + k * 32;
-    bytes.set(names[k], at);
+    bytes.set(names[k].bytes, at);
     bytes[at + 11] = p.type.charCodeAt(0);
     bytes[at + 16] = p.length;
     bytes[at + 17] = p.decimals;
@@ -163,5 +169,5 @@ export function writeDbf(fields, rows, encoding) {
     });
   });
   bytes[bytes.length - 1] = 0x1a;
-  return { bytes, renamed, cut: fields.filter((_, k) => plans[k].isCut).map(({ name }) => name) };
+  return { bytes, renamed: renamedIn(fields, names), cut: fields.filter((_, k) => plans[k].isCut).map(({ name }) => name) };
 }

@@ -79,7 +79,7 @@ export async function runTool(tool, app, given = {}) {
 /** 一覧のツールを、コマンドとして登録する（メニュー・ツールバー・ツールボックスから呼べるようになる） */
 export function registerToolCommands(app) {
   for (const tool of TOOLS) {
-    const { id, label, icon, hint, obstacle } = tool;
-    app.commands.register(id, { label: `${label}…`, short: label, icon, hint, enabled: () => !obstacle?.(app.project), run: () => runTool(tool, app) });
+    const { id, label, icon, hint, obstacle, given } = tool;
+    app.commands.register(id, { label: `${label}…`, short: label, icon, hint, enabled: () => !obstacle?.(app.project), run: () => runTool(tool, app, given?.(app.project)) });
   }
 }

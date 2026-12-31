@@ -6,6 +6,7 @@ import { crsLabel, crsOptions, lastCrs } from './dialogs.js';
 import { h } from './dom.js';
 import { filePicker } from './file-picker.js';
 import { formulaBox, rasterList } from './raster-fields.js';
+import { columnChecks, keyPairs, layerChecks } from './vector-fields.js';
 
 /** 文字か、値から文字を作る関数 → 文字 */
 export const textOf = (part, values) => (typeof part === 'function' ? part(values) : part);
@@ -20,12 +21,12 @@ export const FIELDS = {
     const input = h('select', {}, layers.map((layer, i) => option(i, layer.name, layer === first)));
     return { input, read: () => layers[input.value] };
   },
-  source({ items, none, label, ...spec }, { project, selection, open, changed }, _, given) {
+  source({ items, none, blank, label, ...spec }, { project, selection, open, changed }, _, given) {
     const list = items(project), found = [selection.layer, project.selected].map((wanted) => list.findIndex(({ layers }) => layers.includes(wanted))).find((at) => at >= 0);
     const input = h('select'), part = h('input', { type: 'checkbox', checked: true, onchange: () => changed() }), partText = h('span'), partRow = h('label.check', {}, part, partText);
     let known = {};
     const show = (at) => {
-      input.replaceChildren(...(none ? [option('', none)] : list.length ? [] : [option('', 'ファイルを選んでください')]), ...list.map((item, i) => option(i, item.label ?? item.name)));
+      input.replaceChildren(...(none || blank ? [option('', none ?? blank)] : list.length ? [] : [option('', 'ファイルを選んでください')]), ...list.map((item, i) => option(i, item.label ?? item.name)));
       input.value = at ?? '';
     };
     const addFiles = (layers) => {
@@ -33,8 +34,9 @@ export const FIELDS = {
       list.push({ name, layers, label: `${name}${layers.length > 1 ? ` ほか ${layers.length - 1}` : ''}（ファイル）` });
       show(list.length - 1);
     };
-    show(found ?? (list.length === 1 || (list.length && !none) ? 0 : undefined));                  // 省ける欄は、迷わず決められるときだけ、はじめから選んでおく
-    if (given) addFiles(given);
+    show(blank ? undefined : found ?? (list.length === 1 || (list.length && !none) ? 0 : undefined));                  // 省ける欄は、迷わず決められるときだけ、はじめから選んでおく
+    const at = given ? list.findIndex(({ layers }) => layers[0] === given[0]) : -1;
+    if (at >= 0) show(at); else if (given) addFiles(given);
     const files = filePicker(spec, { open, changed }, addFiles);
     /** 選んである点・線・面のレイヤで、選択されている地物（すべてか、なければ空） */
     const chosenIn = ({ layers }) => {
@@ -127,6 +129,9 @@ export const FIELDS = {
   },
   rasters: rasterList,
   formula: formulaBox,
+  layers: layerChecks,
+  keys: keyPairs,
+  columns: columnChecks,
   name({ value }) {
     const input = h('input', { type: 'text', autocomplete: 'off' });
     let named = false;

@@ -1,7 +1,8 @@
 /** 属性の値の入力欄：フィールドの型（テキスト・数値・日付・ブール値）に合わせて作り、入れられる値かを確かめる */
+import { text as textOf } from '../analysis/expression.js';
 import { TEXT_BYTES } from '../io/dbf.js';
 import { encodeText } from '../io/text.js';
-import { isNumeric } from '../layers/vector-layer.js';
+import { isNumeric, isWhole } from '../layers/vector-layer.js';
 import { option } from './dialog.js';
 import { h } from './dom.js';
 
@@ -34,9 +35,6 @@ export function fieldInput(field, value) {
   return { node, read: () => (isNumeric(field) ? readNumber(node.value, field) : readText(node.value)) };
 }
 
-/** 整数だけを入れられるフィールドか */
-const isWhole = ({ type, length, decimals }) => type === 'I' || (length > 0 && !decimals && type !== 'B' && type !== 'O');
-
 /** ほかのレイヤや計算から来た値を、フィールドの型に合わせる（数は、小数のけた数にそろえる）。合わない値は空（null）にする */
 export function fitValue(value, field) {
   const { type, decimals } = field;
@@ -48,7 +46,7 @@ export function fitValue(value, field) {
   }
   if (type === 'L') return typeof value === 'boolean' ? value : null;
   if (type === 'D') return /^\d{4}-\d{2}-\d{2}$/.test(value) ? value : null;
-  const text = typeof value === 'number' ? String(+value.toPrecision(12)) : showValue(value);
+  const text = textOf(value);
   return encodeText(text, 'utf-8').length > TEXT_BYTES ? null : text;
 }
 

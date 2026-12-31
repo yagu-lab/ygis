@@ -14,7 +14,7 @@ const ADVANCED = ['moveFeatures', 'rotateFeatures', 'addRing', 'fillRing', 'dele
 /** 「マップ」のタブだけで使うコマンド（2D・3D の地図を動かす・選ぶ・描く・測るもの） */
 export const MAP_ONLY = [
   'pan', 'zoomInTool', 'zoomOutTool', 'zoomStepIn', 'zoomStepOut', 'zoomAll', 'zoomSelection', 'zoomLayer', 'zoomNative', 'zoomPrevious', 'zoomNext', 'toggle3d', 'faceNorth', 'stretchView',
-  'identify', 'select', 'selectAll', 'selectInvert', 'clearSelection', 'measure', 'measureLine', 'measureArea', 'profile', 'exportGeoPdf',
+  'identify', 'select', 'selectAll', 'selectInvert', 'clearSelection', 'searchValues', 'searchPlaces', 'measure', 'measureLine', 'measureArea', 'profile', 'exportGeoPdf',
   'basinTool', 'newLayer', 'draw', 'vertices', ...ADVANCED, 'cutFeatures', 'copyFeatures', 'pasteFeatures', 'deleteFeatures', 'undo', 'redo',
 ];
 
@@ -33,7 +33,7 @@ function layoutScale({ sheet, paper }) {
 
 /** ツールバーの初めの並び：画面ごとに、[1段目, 2段目]。1段目は、開く・見る・調べる（レイアウトでは、用紙・地図・出力）、2段目は、加える・描く・直すもの */
 export const TOOLBAR_ROWS = {
-  map: [['project', 'print', 'geopdf', 'navigation', 'attributes', 'analysis'], ['sources', 'digitizing', 'advanced']],
+  map: [['project', 'print', 'geopdf', 'navigation', 'attributes', 'search', 'analysis'], ['sources', 'digitizing', 'advanced']],
   layout: [['project', 'paper', 'mapFrame', 'output'], ['parts', 'arrange']],
 };
 
@@ -43,6 +43,7 @@ export const toolbarsOf = (app) => [
   { id: 'print', title: '印刷ツールバー', buttons: ['showLayout'] },
   { id: 'navigation', title: '地図ナビゲーションツールバー', buttons: ['pan', 'zoomInTool', 'zoomOutTool', 'zoomAll', 'zoomSelection', 'zoomLayer', 'zoomPrevious', 'zoomNext'] },
   { id: 'attributes', title: '属性ツールバー', buttons: ['identify', { id: 'select', menu: ['select', null, 'selectAll', 'selectInvert'] }, 'clearSelection', 'openTable', { id: 'measure', menu: ['measureLine', 'measureArea'] }] },
+  { id: 'search', title: '検索ツールバー', buttons: ['searchValues', 'searchPlaces'] },
   { id: 'sources', title: 'データソースツールバー', buttons: ['addVector', 'addRaster', { label: '背景図を追加', icon: 'addTiles', menu: () => connectionItems(app) }, 'newLayer'] },
   { id: 'digitizing', title: 'デジタイジングツールバー', buttons: ['toggleEdit', 'saveEdits', null, 'draw', 'vertices', 'deleteFeatures', null, 'cutFeatures', 'copyFeatures', 'pasteFeatures', null, 'undo', 'redo', null, 'toggleSnap'] },
   { id: 'advanced', title: '高度なデジタイジングツールバー', buttons: ADVANCED },
@@ -91,7 +92,7 @@ export function menuBarOf(app) {
   return [
     ['プロジェクト', ['newProject', 'openProject', 'openRecent', null, 'saveProject', 'saveProjectAs', null, 'newLayout', { label: 'レイアウト', icon: 'printer', items: () => [...pageItems(app), null, 'duplicateLayout', 'renameLayout', 'removeLayout'] }, 'showLayout', 'printPaper', 'exportPaper', null, 'exportGeoPdf', null, 'repair']],
     ['編集', () => (app.paper.isOpen ? LAYOUT_EDITS : ['undo', 'redo', null, 'cutFeatures', 'copyFeatures', 'pasteFeatures', 'deleteFeatures', null,
-      { label: '選択', icon: 'select', items: ['select', 'selectAll', 'selectInvert', 'clearSelection'] }, null, 'draw', 'vertices', { label: 'ジオメトリを編集', icon: 'moveFeature', items: ADVANCED }, null, 'addField', 'removeField'])],
+      { label: '選択', icon: 'select', items: ['select', 'searchValues', 'searchPlaces', null, 'selectAll', 'selectInvert', 'clearSelection'] }, null, 'draw', 'vertices', { label: 'ジオメトリを編集', icon: 'moveFeature', items: ADVANCED }, null, 'addField', 'removeField'])],
     ['ビュー', () => [...(app.paper.isOpen ? LAYOUT_VIEWS : ['pan', 'zoomInTool', 'zoomOutTool', null, 'zoomAll', 'zoomSelection', 'zoomLayer', 'zoomNative', 'zoomPrevious', 'zoomNext', 'zoomStepIn', 'zoomStepOut', null, 'toggle3d', 'faceNorth', null,
       'identify', { label: '距離・面積を測る', icon: 'measure', items: ['measureLine', 'measureArea'] }, 'profile']), null,
       { label: 'パネル', items: () => panelItems(app) }, { label: 'ツールバー', items: () => [...toolbarItems(app), null, 'toggleLabels'] }]],
@@ -120,7 +121,7 @@ const ORDER_ITEMS = ['removeLayer', 'moveTop', 'moveBottom', 'wrapGroup'];
 /** レイヤパネルの右クリック。点・線・面、ラスタ、背景図、グループ、ファイルの見つからないレイヤで、中身が違う */
 const LAYER_MENUS = {
   vector: (app) => ['zoomLayer', 'zoomSelection', 'featureCount', 'layerLabels', opacityMenu(app), null, 'renameLayer', 'duplicateLayer', ...ORDER_ITEMS, null,
-    'openTable', 'toggleEdit', null,
+    'openTable', 'toggleEdit', { label: '結合', icon: 'joinTable', items: ['joinTable'] }, null,
     { label: 'レイヤの CRS', icon: 'crs', items: ['layerCrs', 'crsFromLayer'] }, { label: 'エクスポート', icon: 'export', items: ['exportLayer'] }, { label: 'スタイル', icon: 'style', items: STYLE_ITEMS }, null, 'layerProperties'],
   dem: (app) => ['zoomLayer', 'zoomNative', 'stretchView', null, kindMenu(app), opacityMenu(app), null, 'renameLayer', 'duplicateLayer', ...ORDER_ITEMS, null,
     { label: 'レイヤの CRS', icon: 'crs', items: ['layerCrs'] }, { label: 'エクスポート', icon: 'export', items: ['exportRaster'] },

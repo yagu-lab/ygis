@@ -98,6 +98,12 @@ export class VectorLayer extends LayerNode {
 
 /** 数値のフィールドか */
 export const isNumeric = ({ type }) => 'NFIBO'.includes(type);
+/** 整数だけを入れられるフィールドか（小数のけた数が決まっていないものは、小数も入る） */
+export const isWhole = ({ type, length, decimals }) => type === 'I' || (length > 0 && !decimals && type !== 'B' && type !== 'O');
+
+const FIELD_KEYS = ['heightField', 'categoryField', 'gradeField', 'majorField', 'labelField'];
+/** 見た目 style の中の、フィールドの名前を、書き出したときの名前に合わせる。renamed = [[元の名前, 書き出した名前]…] */
+export const renameFields = (style, renamed) => ({ ...style, ...Object.fromEntries(FIELD_KEYS.flatMap((key) => renamed.filter(([from]) => from === style[key]).map(([, to]) => [key, to]))) });
 
 /** 3D で点を置く高さを調べる関数：地物 → 標高 m（値がなければ null）。どの点も地面の上に置くレイヤなら、null */
 export function heightsOf({ geometry, fields, style }) {
