@@ -1,7 +1,7 @@
 /**
  * スプラッシュ画面：ページを開いたときに、ロゴの画像（assets/splash.jpg）を、短い時間だけ真ん中に出す。見た目は css/splash.css。
  *  アプリの部品を読み込む前から出すので、ほかの部品を使わずに、index.html のはじめで読み込む。
- *  画像が出てから SHOWN_MS たち、アプリの準備もできたら消える。クリックかキーで、すぐに閉じる。
+ *  画像が出てから SHOWN_MS たち、アプリの準備もできたら消える。準備が長引いている間は、下の棒を、ゆっくり進め続ける。クリックかキーで、すぐに閉じる。
  */
 (() => {
   const SHOWN_MS = 2200;               // 画像が出てから、消え始めるまで（下の棒も、この時間で進む）
@@ -30,7 +30,9 @@
     splash.style.setProperty('--shown', `${SHOWN_MS}ms`);
     splash.getBoundingClientRect();    // 出る前の見た目を、ここで決めておく（画像がすぐ届いたときに、ふわっと出る動きが省かれないように）
     splash.classList.add('open');
-    await Promise.all([after(SHOWN_MS), loaded]);
+    await after(SHOWN_MS);
+    splash.classList.add('waiting');
+    await loaded;
     close(FADE_MS);
   };
 

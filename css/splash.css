@@ -3,9 +3,10 @@
 .splash-card { position: relative; width: min(640px, calc(100vw - 48px)); border-radius: 16px; box-shadow: 0 26px 64px rgb(20 30 40 / .3), 0 4px 14px rgb(20 30 40 / .18); overflow: hidden; opacity: 0; transform: scale(.95); }
 .open .splash-card { opacity: 1; transform: none; transition: opacity .3s ease-out, transform .55s cubic-bezier(.2, .7, .2, 1); }
 .splash-card img { display: block; width: 100%; height: auto; }
-/* 下の縁を進む細い棒：9割まで進んで待ち、消えるときに右端まで届く */
+/* 下の縁を進む細い棒：9割まで進み、準備が長引けばゆっくり進み続け（止まって見えないように）、消えるときに右端まで届く */
 .splash-bar { position: absolute; inset: auto 0 0; height: 3px; background: rgb(255 255 255 / .25); }
 .splash-bar::after { content: ''; position: absolute; inset: 0; background: #fff; transform: scaleX(0); transform-origin: left; }
 .open .splash-bar::after { transform: scaleX(.9); transition: transform var(--shown) cubic-bezier(.35, .1, .3, 1); }
+.waiting .splash-bar::after { transform: scaleX(.99); transition: transform 20s cubic-bezier(.1, .6, .3, 1); }
 .closing .splash-bar::after { transform: none; transition: transform .15s ease-out; }
 @media (prefers-reduced-motion: reduce) { .splash-card { transform: none; } }

@@ -249,4 +249,4 @@ try {
     ? 'このブラウザでは、地形の描画に必要な機能（WebGL2）が使えません。最新の Chrome か Edge で開いてください。'
     : `起動できませんでした（${error.message}）。ページを再読み込みしてください。`;
 }
-navigator.serviceWorker?.register('./sw.js', { updateViaCache: 'none' }).catch((error) => console.warn('オフライン用の準備ができませんでした', error));
+navigator.serviceWorker?.register('./sw.js?2', { updateViaCache: 'none' }).catch((error) => console.warn('オフライン用の準備ができませんでした', error));

@@ -24,6 +24,13 @@
 
 <div id="splash"><div class="splash-card"><img src="./assets/splash.jpg" alt="YGIS" width="1200" height="480" fetchpriority="high"><span class="splash-bar"></span></div></div>
 <script src="./js/splash.js"></script>
+<script src="./js/files.js"></script>
+<script>
+  // 起動に要る部品を、はじめにまとめて取り寄せる（0.63 までの sw.js が受け持っている間だけは、しない。一度に頼むと、古いファイルが混ざることがあるため）
+  if (!navigator.serviceWorker?.controller?.scriptURL.endsWith('/sw.js')) {
+    for (const href of YGIS_FILES.start) document.head.append(Object.assign(document.createElement('link'), { rel: 'modulepreload', href }));
+  }
+</script>
 
 <header>
   <div class="menu-row">
