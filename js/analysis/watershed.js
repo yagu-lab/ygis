@@ -1,5 +1,6 @@
 /**
  * 水文解析の計算：標高の表から、流向・集水面積・谷線（流路網）・集水域を求める。画面には関わらない（flow-worker.js の中で動く）。
+ *  0. 標高のない所の手当て：細いすき間（DEM のつなぎ目など）は、両側の標高から補う。残った穴（池・建物など）は、まわりで一番低い高さの平らな水面とみなす
  *  1. くぼ地埋め：Priority-Flood 法（Barnes ほか 2014。斜面のセルを待ち行列だけで片づける、Zhou ほか 2016 の速い版）。低い縁から順に水を満たし、どのセルの水も、必ず DEM の外へ流れ出るようにする
  *  2. 流向：D8 法（O'Callaghan & Mark 1984）。まわり8セルのうち、いちばん急に下る1つへ、すべての水を流す。埋めた平らな所は、水のあふれる所へ向かう一番近い道すじにする
  *     DEM の端のセルでは、内側と同じ傾きが外まで続いているとみなして、外の標高を見積もる（こうしないと、外へ下る斜面の水が端を伝って流れ、実際にはない谷線ができる）
@@ -21,6 +22,11 @@ const CORNER = 4;                            // 輪の、曲がり角の差（�
 const SMOOTH = 2;                            // 谷線の、階段のような折れをならす回数
 const SLACK = 0.15;                          // 谷線の点を減らすときの許容幅（セルの大きさに対する割合）
 const BESIDE = 1.5;                          // 谷線のレイヤの線から、流れのセルを探す広さ（セルの対角の長さに対する割合。線は、折れをならしてあるので、セルの真ん中からは少しずれる）
+const NARROW = 2;                            // 両側の標高から補う、細いすき間の幅の上限（セル。表の囲みは1セルなので、3 以上にするときは #bridge の端の扱いも見直す）
+const SLIT = 10;                             // 幅がこれ以下で、向こう側にまた標高のある「標高なし」は、DEM の端ではなく、すき間かもしれないとみなす（セル）
+const MOSTLY = 0.75;                         // 集水域が「標高なし」に触れている所のうち、すき間かもしれない所が、この割合より多ければ、すき間とみなす（DEM の縁がぎざぎざなだけなら、少ない）
+const SLIGHT = 0.01;                         // 穴を通る水が、集水面積のこの割合より少なければ、面積への影響はないとみなす
+const HOLE = 1, NEAR = 2;                    // 穴の印の表（gaps）の値：穴のセル・穴から2つ目のセル
 const FAINT = 0.5;                           // 谷線のない所で、水のよく集まる筋とみなす、集水面積の割合（範囲の中の最大に対して）
 const DEG = 180 / Math.PI;
 const REPORT = 1 << 20;                      // 進み具合を知らせる間隔（セルの数）
@@ -103,14 +109,19 @@ export function framed(data, w, h, start = 0, stride = w) {
 export class Watershed {
   range = null;                                // 解析範囲の中のセルの印（表と同じ並び。null なら全体）
 
+  #bridges;                                    // 細いすき間を補ったセル
+  #kept = null;                                // 範囲の外を「標高なし」にしたときの、範囲の中のセルの印
+  #beside = new Map();                         // 穴から2つ目のセル → その穴の一覧 [{ shore（縁のすぐ内側の、穴のセルの一覧）, size（2つ目のセルの数） }]
+
   /** grid = { z（framed の表）, w, h（囲みを除いたセルの数）, x0, y0（左上の角の座標）, rx, ry（セルの大きさ m）, only（この面の集まりの中だけで計算する。省ける） }、report(文字, 0〜1)：進み具合 */
   constructor({ only = null, ...grid }, report = () => {}) {
     Object.assign(this, grid);
     this.wide = this.w + 2;
-    if (only) this.#cutOut(only);
     this.around = EAST.map((e, d) => e + SOUTH[d] * this.wide);                       // 方角ごとの、となりのセルの番号の差
     this.lengths = EAST.map((e, d) => Math.hypot(e * this.rx, SOUTH[d] * this.ry));    // 方角ごとの、となりのセルまでの距離 m
     this.cellArea = this.rx * this.ry;
+    this.#bridges = this.#bridge();
+    if (only) this.#cutOut(only);
     this.gaps = this.#closeGaps();
     const filled = this.#flood(report);
     this.#aim(filled, report);
@@ -130,6 +141,7 @@ export class Watershed {
     this.limit(polygons);
     const { z, range } = this;
     for (let k = 0; k < z.length; k++) if (!range[k]) z[k] = NODATA;
+    this.#kept = range;
   }
 
   /** polygons の中に真ん中のあるセルの印：行ごとに、輪と交わる所を求め、2つずつの間を塗る */
@@ -157,9 +169,37 @@ export class Watershed {
 
   // ---- 用意：くぼ地埋め・流向・集水面積 ----
 
-  /** 標高のあるセルに囲まれた「標高なし」の穴（水面・建物など）を、まわりで一番低い高さの平らな水面とみなす → 穴のセルの印（穴がなければ null） */
+  /**
+   * 向かい合う両側に標高のある、幅 NARROW セル以下の「標高なし」を、両側の標高から補う（東西・南北・ななめ2つの、両側のそろう向きの平均。近いほど重くみる）→ 補ったセルの一覧
+   * 穴と同じ「平らな水面」にすると、細いすき間は深い溝になり、上流の水を、別の沢へ運んでしまう
+   */
+  #bridge() {
+    const { z, around, lengths, wide, w, h } = this, cells = [], heights = [];
+    for (let j = 1; j <= h; j++) {
+      for (let k = j * wide + 1, end = k + w; k < end; k++) {
+        if (z[k] >= NODATA_LIMIT) continue;
+        const reach = (step) => { for (let n = 1; n <= NARROW; n++) if (z[k + n * step] >= NODATA_LIMIT) return n; return Infinity; };      // 標高のあるセルまで、何セルか
+        let sum = 0, weights = 0;
+        for (let d = 0; d < 4; d++) {
+          const step = around[d], on = reach(step), back = reach(-step), span = on + back;
+          if (span > NARROW + 1) continue;
+          const weight = 1 / (span * lengths[d]);
+          sum += weight * (z[k + on * step] * back + z[k - back * step] * on) / span;
+          weights += weight;
+        }
+        if (weights) { cells.push(k); heights.push(sum / weights); }
+      }
+    }
+    cells.forEach((k, i) => { z[k] = heights[i]; });              // 補う順で値が変わらないよう、最後にまとめて書く
+    return cells;
+  }
+
+  /** 細いすき間を補ったセルの数（答えてよいセルだけ） */
+  get bridged() { return this.#bridges.reduce((sum, k) => sum + this.#isOpen(k), 0); }
+
+  /** 標高のあるセルに囲まれた「標高なし」の穴（水面・建物など）を、まわりで一番低い高さの平らな水面とみなす → 穴の印の表（穴がなければ null） */
   #closeGaps() {
-    const { z, around, range } = this, seen = new Uint8Array(z.length), queue = new Queue();
+    const { z, around, range } = this, seen = new Uint8Array(z.length), queue = new Queue(), rims = [];
     /** queue のセルから広がる。visit(となりのセル) は、続けて広げるセルを queue に加える */
     const spread = (visit) => { while (!queue.isEmpty) { const k = queue.shift(); for (const step of around) visit(k + step); } };
     // DEM の外側とつながっている「標高なし」に、印を付ける（囲みのセルは、すべてつながっている。範囲の外として抜いた所は、囲まれていても外側とみなす）
@@ -172,16 +212,33 @@ export class Watershed {
       if (seen[start] || z[start] >= NODATA_LIMIT) continue;
       gaps ??= new Uint8Array(z.length);
       let low = Infinity;
+      const rim = new Set();
       hole.length = 0;
       seen[start] = 1;
       queue.push(start);
       hole.push(start);
       spread((n) => {
-        if (z[n] >= NODATA_LIMIT) { if (z[n] < low) low = z[n]; } else if (!seen[n]) { seen[n] = 1; queue.push(n); hole.push(n); }
+        if (z[n] >= NODATA_LIMIT) { rim.add(n); if (z[n] < low) low = z[n]; } else if (!seen[n]) { seen[n] = 1; queue.push(n); hole.push(n); }
       });
-      for (const k of hole) { z[k] = low; gaps[k] = 1; }
+      for (const k of hole) { z[k] = low; gaps[k] = HOLE; }
+      rims.push(rim);
     }
+    for (const rim of rims) this.#ring(rim, gaps);
     return gaps;
+  }
+
+  /**
+   * 穴のまわりの、縁 rim のもう1つ外側のセルに、印を付ける。集水域が穴に掛かっているかは、このセルで見る。
+   * 縁そのものでは、見分けられない：水面は、まわりで一番低い高さなので、縁の水は、どちら側でも穴へ落ちる
+   */
+  #ring(rim, gaps) {
+    const { z, around } = this, shore = new Set(), ring = new Set();
+    for (const k of rim) for (const step of around) { const n = k + step; if (gaps[n] === HOLE) shore.add(n); else if (z[n] >= NODATA_LIMIT && !rim.has(n)) ring.add(n); }
+    const hole = { shore: [...shore], size: ring.size };
+    for (const k of ring) {
+      gaps[k] = NEAR;
+      if (this.#beside.has(k)) this.#beside.get(k).push(hole); else this.#beside.set(k, [hole]);
+    }
   }
 
   /** くぼ地を埋める → 埋めた標高の表。あわせて、水の来た向き（どのセルから満たされたか）を、仮の流向として dir に書く */
@@ -376,11 +433,11 @@ export class Watershed {
 
   /**
    * 流出口のセル outlet に集まる範囲 → { rings（外側の輪と穴。座標の並び）, count（セルの数）, highest, lowest（流出口の標高）, slope（平均傾斜 度。求められなければ null）,
-   *   longest（いちばん遠い所からの、流れに沿った水平距離 m）, isCut（DEM の端に掛かっていて、外からも水が入ってきそうか） }
+   *   longest（いちばん遠い所からの、流れに沿った水平距離 m）, isCut（DEM の端に掛かっていて、外からも水が入ってきそうか）, isHoled（DEM のすき間か穴に掛かっていて、面積が違っていそうか） }
    */
   basin(outlet) {
-    const { dir, around, lengths, z, wide } = this, total = this.count[outlet], cells = new Int32Array(total), away = new Float32Array(total);
-    let west = wide, east = 0, north = Infinity, south = 0, highest = -Infinity, slopes = 0, sloped = 0, longest = 0, isCut = false;
+    const { dir, around, lengths, z, wide, gaps } = this, met = new Map(), total = this.count[outlet], cells = new Int32Array(total), away = new Float32Array(total);
+    let west = wide, east = 0, north = Infinity, south = 0, highest = -Infinity, slopes = 0, sloped = 0, longest = 0, edges = 0, slits = 0;
     cells[0] = outlet;
     for (let at = 0, used = 1; at < total; at++) {
       const k = cells[at], i = k % wide, j = (k - i) / wide, slope = this.#slopeAt(k);
@@ -391,20 +448,37 @@ export class Watershed {
       if (z[k] > highest) highest = z[k];
       if (slope >= 0) { slopes += slope; sloped++; }
       if (away[at] > longest) longest = away[at];
+      if (gaps?.[k] === NEAR) for (const hole of this.#beside.get(k)) met.set(hole, (met.get(hole) ?? 0) + 1);
+      let isEdge = false, isSlit = false;                    // 「標高なし」に触れていて、水が、内側へ向かうか、端を伝う（外からも、水が入ってきそう）
       for (let d = 0; d < 8; d++) {
         const n = k + around[d];
         if (dir[n] === (d ^ 4)) { cells[used] = n; away[used++] = away[at] + lengths[d]; }
-        else if (dir[n] === NONE && dir[k] < OUT && EAST[d] * EAST[dir[k]] + SOUTH[d] * SOUTH[dir[k]] <= 0) isCut = true;      // 端のセルの水が、内側へ向かうか、端を伝う
+        else if (!isSlit && dir[n] === NONE && dir[k] < OUT && EAST[d] * EAST[dir[k]] + SOUTH[d] * SOUTH[dir[k]] <= 0) { isEdge = true; isSlit = this.#isSlit(k, d); }
       }
+      if (isSlit) slits++; else if (isEdge) edges++;
     }
-    return { rings: this.#outline(cells, west, north, east - west + 1, south - north + 1), count: total, highest, lowest: z[outlet], slope: sloped ? slopes / sloped : null, longest, isCut };
+    // 穴は、まわりが集水域の内と外に分かれているときだけ（まわりがすべて内なら、穴の中を水がどう流れても、面積は変わらない）
+    const isSeam = slits > (slits + edges) * MOSTLY, isCut = edges > 0 || (slits > 0 && !isSeam);
+    const isHoled = isSeam || [...met].some(([hole, inside]) => inside < hole.size && this.#throughOf(hole) >= total * SLIGHT);
+    return { rings: this.#outline(cells, west, north, east - west + 1, south - north + 1), count: total, highest, lowest: z[outlet], slope: sloped ? slopes / sloped : null, longest, isCut, isHoled };
   }
+
+  /** セル k の、方角 d の側の「標高なし」が、すき間かもしれないか（すぐ向こうに、また標高があるか） */
+  #isSlit(k, d) {
+    if (this.#kept && !this.#kept[k + this.around[d]]) return false;                  // 解析範囲の外として抜いた所
+    const column = k % this.wide, room = [Infinity, this.w - column, column - 1].at(EAST[d]), last = Math.min(SLIT + 1, room);
+    for (let n = 2; n <= last; n++) if (this.z[k + n * this.around[d]] >= NODATA_LIMIT) return true;
+    return false;
+  }
+
+  /** 穴を通る水の量（セルの数）：穴の水は、縁のどこかから出るので、縁のすぐ内側のセルの中で、一番大きい集水面積 */
+  #throughOf({ shore }) { return shore.reduce((most, k) => Math.max(most, this.count[k]), 0); }
 
   /** セルの傾斜（度）。まわり 3×3 セルから求める（Horn の方法。DemLayer の slopeAt と同じ）。求められなければ -1 */
   #slopeAt(k) {
     const { z, wide, rx, ry, gaps } = this, a = z[k - wide - 1], b = z[k - wide], c = z[k - wide + 1], d = z[k - 1], f = z[k + 1], g = z[k + wide - 1], h = z[k + wide], m = z[k + wide + 1];
     if (Math.min(a, b, c, d, f, g, h, m) < NODATA_LIMIT) return -1;
-    if (gaps && (gaps[k] || this.around.some((step) => gaps[k + step]))) return -1;
+    if (gaps && (gaps[k] === HOLE || this.around.some((step) => gaps[k + step] === HOLE))) return -1;
     return Math.atan(Math.hypot((c + 2 * f + m - a - 2 * d - g) / (8 * rx), (g + 2 * h + m - a - 2 * b - c) / (8 * ry))) * DEG;
   }
 

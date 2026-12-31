@@ -30,13 +30,18 @@ const BASIN_FIELDS = [
   ['平均傾斜_deg', 1, ({ slope }) => slope, '集水域の斜面の傾き（度）'],
   ['最遠流路長_m', 1, ({ longest }) => longest, 'いちばん遠い所からの、流れに沿った水平距離'],
   ['スナップ距離_m', 1, ({ moved }) => moved, '元の地点から、近くの谷線へ自動で動かした距離'],
-  ['DEM端', null, ({ isCut }) => (isCut ? 'あり' : 'なし'), '「あり」は、計算した範囲の端に掛かっていて、実際より小さいことがある'],
+  ['DEM端', null, ({ isCut, isHoled }) => [isCut && 'あり', isHoled && '隙間'].filter(Boolean).join('・') || 'なし', '「あり」は、計算した範囲の端に掛かっていて、実際より小さいことがある。「隙間」は、DEM の値のない所に掛かっていて、実際と大きく違うことがある'],
 ];
 const dischargeFields = ({ rain, runoff }) => [
   ['雨量強度_mmh', 1, () => rain, '「雨の強さ」に入れた値'],
   ['流出係数', 2, () => runoff, '「流出係数」に入れた値'],
   ['最大流量_m3s', 3, ({ area }) => dischargeOf(area, { rain, runoff }), '最大流量（ピーク流量）の目安（m³/s）'],
 ];
+
+/** 集水域が、補えない広い隙間か穴に掛かっているときの、ひと言 */
+export const HOLED = 'DEM の値のない所（隙間・穴）に掛かっています。集水面積が、実際と大きく違うことがあります。';
+/** DEM の細い隙間を補ったときに、結果のまとめに添える文字 */
+const bridgeNote = (count) => (count ? `・隙間 ${num(count)} セルを補間` : '');
 
 /** ⓘ に出す、属性の説明 [[正式名称, シェイプファイルでの名前, 意味]] */
 const notesOf = (specs) => specs.map(([name, , , meaning]) => [name, shortName(name), meaning]);
@@ -97,12 +102,12 @@ export const streamsTool = (hydrology, project) => ({
   id: 'streams', label: '谷線を作成',
   parameters: [{ id: 'name', type: 'name', label: '名前', value: () => freshName(project, `${hydrology.source.name}_谷線`) }, FORMAT],
   async run(values, progress) {
-    const { least } = hydrology.settings, links = await hydrology.ask('streams', { least: least * 1e4 }, progress);
+    const { least } = hydrology.settings, { links, bridged } = await hydrology.ask('streams', { least: least * 1e4 }, progress);
     if (!links.length) throw new Problem(`${hydrology.range.spec ? '解析範囲に、' : ''}集水面積が ${short(least)} ha 以上の谷線はありません。面積を小さくしてください。`);
     if (links.length > MOST_LINES) throw new Problem(`谷線が多すぎます（${num(links.length)} 本）。面積を大きくしてください。`);
     const most = links.reduce((max, { order }) => Math.max(max, order), 1), rows = links.map((link, i) => [i + 1, ...readAll(LINK_FIELDS, link)]);
     const made = { geometry: 'line', epsg: project.epsg, fields: [{ name: 'ID', type: 'N', length: 10, decimals: 0 }, ...LINK_FIELDS.map(fieldOf)], shapes: links.map(({ line }) => [line]), rows };
-    return { sets: [{ ...setOf(values, made, streamLook(most)), expanded: most > 1 }], summary: `${num(links.length)} 本・延長 ${num(links.reduce((sum, { length }) => sum + length, 0))} m` };
+    return { sets: [{ ...setOf(values, made, streamLook(most)), expanded: most > 1 }], summary: `${num(links.length)} 本・延長 ${num(links.reduce((sum, { length }) => sum + length, 0))} m${bridgeNote(bridged)}` };
   },
 });
 
@@ -118,16 +123,19 @@ function basinSets(values, basins, { fields, origins, under = null }, { settings
 }
 
 const basinParameters = (project, base, outlets) => [{ id: 'name', type: 'name', label: '名前', value: () => freshName(project, base) }, FORMAT, { id: 'outlets', type: 'check', label: '流出口の点も、レイヤにする', value: outlets }];
-/** 結果のまとめ。left：標高がないか、解析範囲の外で、求められなかった点の数 */
-function summaryOf(basins, { isCut: isInRange }, left = 0) {
-  const cut = basins.filter(({ isCut }) => isCut).length;
-  return `${num(basins.length)} か所${cut ? `（${isInRange ? '解析範囲' : 'DEM '}の端に掛かる所 ${num(cut)}）` : ''}${left ? `・範囲外の点 ${num(left)}` : ''}`;
+/** 結果のお知らせ { summary, warning }。left：標高がないか、解析範囲の外で、求められなかった点の数 */
+function outcomeOf(basins, { isCut: isInRange }, left = 0) {
+  const cut = basins.filter(({ isCut }) => isCut).length, holed = basins.filter(({ isHoled }) => isHoled).length;
+  return {
+    summary: `${num(basins.length)} か所${cut ? `（${isInRange ? '解析範囲' : 'DEM '}の端に掛かる所 ${num(cut)}）` : ''}${left ? `・範囲外の点 ${num(left)}` : ''}${bridgeNote(Math.max(...basins.map(({ bridged }) => bridged)))}`,
+    warning: holed > 0 && ['集水面積が違うことがあります', `${num(holed)} か所が、${HOLED}属性の「DEM端」が「隙間」の地点です。`],
+  };
 }
 
 /** 地図のクリックで求めた集水域 basins を、レイヤにする */
 export const keepTool = (hydrology, project, basins) => ({
   id: 'basins', label: '集水域を保存', parameters: basinParameters(project, '集水域', true),
-  run: async (values) => ({ sets: basinSets(values, basins, { fields: [], origins: basins.map(() => ({ values: [] })) }, hydrology, project.epsg), summary: summaryOf(basins, hydrology) }),
+  run: async (values) => ({ sets: basinSets(values, basins, { fields: [], origins: basins.map(() => ({ values: [] })) }, hydrology, project.epsg), ...outcomeOf(basins, hydrology) }),
 });
 
 /** 点のレイヤ layer の、すべての点の集水域を作る。もとの点の属性は、そのまま引き継ぐ。地物を選んであれば、選んだ点だけにもできる */
@@ -143,7 +151,7 @@ export function batchTool(hydrology, project, layer, selection) {
       const found = await hydrology.ask('basins', { spots: hydrology.aim(points.map(({ point }) => point)) }, progress), inside = points.flatMap(({ feature }, i) => (found[i] ? [{ feature, basin: found[i] }] : []));
       if (!inside.length) throw new Problem(`${hydrology.range.spec ? '解析範囲' : 'DEM の範囲'}に、点がありません。`);
       const basins = inside.map(({ basin }) => basin);
-      return { sets: basinSets(values, basins, { fields: layer.fields, origins: inside.map(({ feature }) => feature), under: layer }, hydrology, project.epsg), summary: summaryOf(basins, hydrology, points.length - inside.length) };
+      return { sets: basinSets(values, basins, { fields: layer.fields, origins: inside.map(({ feature }) => feature), under: layer }, hydrology, project.epsg), ...outcomeOf(basins, hydrology, points.length - inside.length) };
     },
   };
 }

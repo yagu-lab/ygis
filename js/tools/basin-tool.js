@@ -6,7 +6,7 @@
 import { num } from '../core/format.js';
 import { dashesNear, growBox, inBox } from '../core/geometry.js';
 import { BASIN_STYLE, GUIDE_STYLE, OUTLET_STYLE, PROBE_STYLE } from '../map/mark-styles.js';
-import { dischargeOf, hasDischarge } from '../processing/hydrology.js';
+import { dischargeOf, hasDischarge, HOLED } from '../processing/hydrology.js';
 import { degrees, meters } from '../ui/measure-rows.js';
 import { notify } from '../ui/messages.js';
 
@@ -83,7 +83,7 @@ export class BasinTool {
     const { hydrology } = this, { least } = hydrology.settings, state = `${hydrology.state}/${least}`;
     if (this.#guide.state === state) return;
     this.#guide = { state, links: [] };
-    const links = (await hydrology.ask('streams', { least: least * 1e4 }).catch(() => [])).toSorted((a, b) => b.area - a.area).slice(0, MOST_GUIDES);
+    const { links: found } = await hydrology.ask('streams', { least: least * 1e4 }).catch(() => ({ links: [] })), links = found.toSorted((a, b) => b.area - a.area).slice(0, MOST_GUIDES);
     if (this.#guide.state === state) this.#guide.links = links.map(({ line }) => ({ line, box: growBox(line) }));
   }
 
@@ -162,7 +162,7 @@ export class BasinTool {
       rows.push(['集水面積', `${hectares(area, 4)}（${num(area, 1)} ㎡）`], ['流出口の標高', meters(lowest)], ['最高標高', meters(highest)], ['比高差', meters(highest - lowest)], ['平均傾斜', degrees(slope)], ['最遠流路長', meters(longest)]);
       if (hasDischarge(settings)) rows.push(['最大流量の目安', `${num(dischargeOf(area, settings), 3)} m³/s`]);
     }
-    const note = [list.length > 1 && `${list.length} か所のうち、最後の地点の値です。`, basin?.isCut && `⚠ ${isCut ? '解析範囲' : 'DEM'}の端に掛かっています。実際の集水域は、もっと広いことがあります。`].filter(Boolean).join('\n');
+    const note = [list.length > 1 && `${list.length} か所のうち、最後の地点の値です。`, basin?.isCut && `⚠ ${isCut ? '解析範囲' : 'DEM'}の端に掛かっています。実際の集水域は、もっと広いことがあります。`, basin?.isHoled && `⚠ ${HOLED}`].filter(Boolean).join('\n');
     return { title: '地点の集水域', rows, note, buttons: list.length ? [
       { label: 'レイヤに保存…', primary: true, run: () => this.#keep() },
       { label: '1つ戻す', run: () => { this.#basins = list.slice(0, -1); this.#show(); } },
