@@ -55,7 +55,7 @@ self.YGIS_FILES = {
   others: [
     './', './index.html', './manifest.json', './manifest-mac.json',
     './css/base.css', './css/docks.css', './css/layout.css', './css/panels.css', './css/sheet.css', './css/splash.css',
-    './js/boot.js', './js/files.js', './js/splash.js', './js/version.js',
+    './js/boot.js', './js/files.js', './js/splash.js', './js/usage-report.js', './js/version.js',
     './js/analysis/cells-in.js', './js/analysis/contour-worker.js', './js/analysis/ellipsoid-worker.js', './js/analysis/fill-gaps.js',
     './js/analysis/flow-worker.js', './js/analysis/forest-worker.js', './js/analysis/overlay-worker.js', './js/analysis/overlay.js', './js/analysis/raster-maker.js',
     './js/io/raster-source.js', './js/io/raster-worker.js', './js/io/read-photo.js', './js/io/rows-worker.js', './js/io/tiff-blocks.js',
