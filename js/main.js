@@ -233,10 +233,9 @@ $('version').textContent = `Ver.${self.YGIS_VERSION}`;
 try {
   start();
 } catch (error) {
+  if (!/webgl/i.test(error.message)) throw error;       // js/boot.js が受け取る
   console.error(error);
   $('fatal').hidden = false;
-  $('fatalText').textContent = /webgl/i.test(error.message)
-    ? 'このブラウザでは、地形の描画に必要な機能（WebGL2）が使えません。最新の Chrome か Edge で開いてください。'
-    : `起動できませんでした（${error.message}）。ページを再読み込みしてください。`;
+  $('fatalText').textContent = 'このブラウザでは、地形の描画に必要な機能（WebGL2）が使えません。最新の Chrome か Edge で開いてください。';
 }
-navigator.serviceWorker?.register('./sw.js?2', { updateViaCache: 'none' }).catch((error) => console.warn('オフライン用の準備ができませんでした', error));
+navigator.serviceWorker?.register('./sw.js?3', { updateViaCache: 'none' }).catch((error) => console.warn('オフライン用の準備ができませんでした', error));

@@ -9,7 +9,7 @@
   const WAIT_MS = 1500;                // 画像がこれより遅いときは、出さない
   const splash = document.getElementById('splash'), image = splash.querySelector('img');
   const after = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); });
-  const loaded = new Promise((resolve) => { window.addEventListener('load', resolve, { once: true }); });          // main.js が動き終わったあとに届く
+  const booted = new Promise((resolve) => { window.addEventListener('ygis:booted', resolve, { once: true }); });      // main.js が動き終わったあとに届く（js/boot.js）
   let isClosing = false;
 
   const close = (ms) => {
@@ -32,7 +32,7 @@
     splash.classList.add('open');
     await after(SHOWN_MS);
     splash.classList.add('waiting');
-    await loaded;
+    await booted;
     close(FADE_MS);
   };
 

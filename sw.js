@@ -1,70 +1,114 @@
 /*
- * YGIS Service Worker：一度開けば、電波のない所でも起動できるようにする。
- *  画面を開くたびに、公開先の版の番号だけを確かめる。保存したものと同じなら、保存したものだけで開く（ほかの通信はしない）。版が上がっていれば、最新のファイルを取り寄せて開き、裏で、新しい版の分を保存する。
+ * YGIS Service Worker：一度開けば、すぐに、電波のない所でも起動できるようにする。
+ *  画面は、端末に保存したファイルだけで開く（公開先の返事は待たない）。新しい版が公開されていれば、ブラウザが裏でこのファイルを取り直し、新しい版の分をひとそろい保存する。
+ *  どの版で開くかは、ひとそろいの保存分のうち、いちばん前の版。前の版の分は、YGIS の画面が1つも開いていないときに開くか、再読み込みしたとき（js/boot.js）に消すので、そこで新しい版に切り替わる。
+ *  開いている画面の途中で、版が変わることはない。だから、新旧のファイルは混ざらない。
  *  保存場所の名前は js/version.js のバージョン番号で決まる。公開するときは、必ずそこを上げること（上げないと、利用者には、前のファイルのまま届かない）。
  *  サンプルデータ（sample フォルダ）は大きいので、版が変わっても取り直さない。中身を変えたら、SAMPLES の名前の番号を上げること。
  *  保存するファイルの一覧は js/files.js。
  */
 importScripts('./js/version.js', './js/files.js');
 
-const PREFIX = 'ygis-';        // 同じ公開先にあるほかのアプリの保存分は、触らない
-const CACHE = PREFIX + self.YGIS_VERSION;
-const TILES = 'ygis-tiles';     // 背景図のタイル（js/map/tile-store.js）。版が変わっても残す
+const CACHE = `ygis-${self.YGIS_VERSION}`;
+const APP_CACHE = /^ygis-\d/, SAMPLE_CACHE = /^ygis-samples-/;      // 消してよい保存分。このほか（背景図のタイル ygis-tiles・同じ公開先にあるほかのアプリのもの）は、触らない
 const SAMPLES = 'ygis-samples-2';
 const SAMPLE_FOLDER = new URL('./sample/', self.location.href).href;
-const WAIT_MS = 2500;          // 版の番号が、これより長く届かなければ、つながりにくいとみなして、保存したもので開く
 const IS_LOCAL = ['localhost', '127.0.0.1'].includes(self.location.hostname);      // 手元で確かめているとき（版の番号を上げずに直したファイルも、すぐ使う）
 const FILES = [...self.YGIS_FILES.start, ...self.YGIS_FILES.others];
+const WHOLE = './whole';        // 同じ版のファイルがひとそろいになった印（保存した中に、この名前で入れる）
+const byVersion = new Intl.Collator('en', { numeric: true }).compare;      // 保存分の名前を、版の番号の順に比べる
+
+let source = chooseCache();     // どの保存分のファイルを渡すか。画面を開くたびに選び直す
 
 self.addEventListener('install', (event) => {
-  event.waitUntil(caches.open(CACHE)
-    .then((cache) => cache.addAll(FILES.map((file) => new Request(file, { cache: 'no-cache' }))))
-    .then(() => self.skipWaiting()));
+  event.waitUntil(fill().then(() => {
+    const { active } = self.registration;
+    if (active && !active.scriptURL.endsWith('?3')) self.skipWaiting();      // 0.65 までの sw.js（登録の名前が違う。js/main.js）からは、すぐに代わる。版が上がると、その場で新しいファイルを画面に渡す作りなので、開いている画面は、もう新しい版になっている
+  }));
 });
 
 self.addEventListener('activate', (event) => {
-  event.waitUntil(caches.keys()
-    .then((names) => Promise.all(names.filter((name) => name.startsWith(PREFIX) && ![CACHE, TILES, SAMPLES].includes(name)).map((name) => caches.delete(name))))
-    .then(() => self.clients.claim()));
+  source = chooseCache();
+  event.waitUntil(self.clients.claim()
+    .then(() => caches.keys())
+    .then((names) => Promise.all(names.filter((name) => SAMPLE_CACHE.test(name) && name !== SAMPLES).map((name) => caches.delete(name)))));
+});
+
+/* 開き始めた画面（js/boot.js）から、自分の版の番号が届く。もっと新しい版がそろっていて、ほかに YGIS の画面がなければ、前の版の分を消して、開き直してもらう（true を返す） */
+self.addEventListener('message', (event) => {
+  event.waitUntil((async () => {
+    const newest = (await findWhole()).at(-1), isReady = Boolean(newest) && byVersion(newest, `ygis-${event.data}`) > 0 && await countWindows() === 1;
+    if (isReady) await moveOn();
+    event.ports[0].postMessage(isReady);
+  })());
 });
 
 self.addEventListener('fetch', (event) => {
   const { request } = event;
   if (request.method !== 'GET' || !request.url.startsWith(self.registration.scope)) return;      // YGIS のフォルダの中だけを受け持つ（ほかのアプリやほかの配信元のものは、通すだけ）
+  if (request.cache === 'reload' && !request.destination) return;                                // js/boot.js が、公開先から取り直しているとき
   if (request.mode === 'navigate') {
-    usesSaved = checkVersion();
-    event.waitUntil(refill());
+    source = countWindows().then((count) => (count ? null : moveOn())).then(chooseCache);
+    event.waitUntil(source.then((name) => name ?? fill()).catch((error) => console.warn('オフライン用のファイルを、そろえられませんでした', error)));
   }
   event.respondWith(request.url.startsWith(SAMPLE_FOLDER) ? sampleFor(request) : respond(request));
 });
 
-let usesSaved = Promise.resolve(!IS_LOCAL);        // 「保存したものを使ってよいか」の答え。画面を開くときにだけ確かめる（開いたままの間に新しい版が出ても、あとから読む部品だけが、新しい版のものになりにくいように）
+/** 開いている YGIS の画面の数（開き始めたばかりの画面は、まだ数に入らない。再読み込みのときは、前の画面が数に入る） */
+const countWindows = async () => (await self.clients.matchAll({ type: 'window', includeUncontrolled: true })).length;
 
-/** 保存したものを使ってよいか：公開先の版が同じとき。答えが届かないとき（つながらない・電波が弱い）も、保存したもので開く */
-async function checkVersion() {
-  if (IS_LOCAL) return false;
-  const late = new Promise((resolve) => { setTimeout(resolve, WAIT_MS); });
-  const answer = await Promise.race([fetch('./js/version.js', { cache: 'no-cache' }).then((response) => response.text()).catch(() => null), late]);
-  const version = answer?.match(/YGIS_VERSION = '(.+)'/)?.[1];
-  return !version || version === self.YGIS_VERSION;
+/** アプリのファイルの保存分の名前を、版の番号の順に */
+const findCaches = async () => (await caches.keys()).filter((name) => APP_CACHE.test(name)).sort(byVersion);
+
+/** そのうち、ひとそろいのもの */
+async function findWhole() {
+  const names = await findCaches(), marks = await Promise.all(names.map((name) => caches.match(WHOLE, { cacheName: name })));
+  return names.filter((name, i) => marks[i]);
 }
 
-/** 保存したものが欠けていたら、入れ直す（同じ公開先のほかのアプリや、ブラウザの片付けで、消えることがあるため）。つながっていなければ、次に開いたときに試す */
-async function refill() {
-  if (!await usesSaved) return;                    // 新しい版のファイルが、混ざらないように
-  const cache = await caches.open(CACHE), kept = new Set((await cache.keys()).map(({ url }) => url.split('?')[0])), lost = FILES.filter((file) => !kept.has(new URL(file, self.location.href).href));
-  await Promise.all(lost.map((file) => cache.add(new Request(file, { cache: 'no-cache' })).catch(() => null)));
+/** ひとそろいのもののうち、いちばん新しい版に移る：それより前の版の分を消す */
+async function moveOn() {
+  const names = await findCaches(), newest = (await findWhole()).at(-1);
+  await Promise.all(names.slice(0, Math.max(names.indexOf(newest), 0)).map((name) => caches.delete(name)));
 }
 
-/** 最新のものを取り寄せる（届かなければ null） */
-const fetchLatest = (request) => fetch(request, { cache: 'no-cache' }).then((response) => (response.ok ? response : null), () => null);
+/** どの保存分のファイルを渡すか：ひとそろいのもののうち、いちばん前の版。なければ null（全部を公開先から取り寄せる） */
+async function chooseCache() {
+  const [name = null] = await findWhole();
+  return name === CACHE && (await findLost()).length ? null : name;
+}
 
-/** アプリのファイル。最新のものを取り寄せるときも、届かなければ、保存したものを使う */
+/** 自分の版の保存分に、足りないもの（取り寄せている途中で閉じたとき。同じ公開先のほかのアプリや、ブラウザの片付けで、消えることもある） */
+async function findLost() {
+  const kept = new Set((await (await caches.open(CACHE)).keys()).map(({ url }) => url));
+  return [...FILES, WHOLE].filter((file) => !kept.has(new URL(file, self.location.href).href));
+}
+
+/** 足りないファイルを取り寄せて、保存する（途中で閉じても、次は、残りの分から続ける）。取り寄せ終わったときに次の版が公開されていたら、新旧が混ざっているかもしれないので、捨てる */
+async function fill() {
+  const cache = await caches.open(CACHE), lost = await findLost();
+  if (!lost.length) return;
+  await cache.delete(WHOLE);
+  await Promise.all(lost.filter((file) => file !== WHOLE).map(async (file) => cache.put(file, await fetchLatest(file))));
+  const version = await (await fetchLatest('./js/version.js')).text();
+  if (!version.includes(`'${self.YGIS_VERSION}'`)) {
+    await caches.delete(CACHE);
+    throw new Error('取り寄せている間に、次の版が公開されました');
+  }
+  await cache.put(WHOLE, new Response());
+}
+
+/** 公開先の最新のファイル。ブラウザには控えさせない（再読み込みで版が替わったときに、前の版の控えが混ざらないように） */
+async function fetchLatest(file) {
+  const response = await fetch(file, { cache: 'no-cache' });
+  if (!response.ok) throw new Error(`${response.url}（${response.status}）`);
+  return new Response(response.body, { headers: { 'Content-Type': response.headers.get('Content-Type'), 'Cache-Control': 'no-cache' } });
+}
+
+/** アプリのファイル。保存したものがそろっていれば、それだけを使う。そろっていなければ、公開先から取り寄せる（届かなければ、保存したもの） */
 async function respond(request) {
-  const cache = await caches.open(CACHE), saved = await cache.match(request, { ignoreSearch: true });
-  if (!saved) return fetch(request, { cache: 'no-cache' });
-  const early = request.mode === 'navigate' ? fetchLatest(request) : null;      // 版が上がっていたときに、すぐ渡せるよう、版の番号と同時に頼んでおく
-  return await usesSaved ? saved : await (early ?? fetchLatest(request)) ?? saved;
+  const name = await source, saved = await caches.match(request, { cacheName: name ?? CACHE, ignoreSearch: true });
+  return saved && name && !IS_LOCAL ? saved : fetchLatest(request).catch(() => saved ?? fetch(request));
 }
 
 /** サンプルデータ：1度取り寄せたら、保存したものを使う（途中で中止されたり、空きがなかったりして保存できなくても、今回の表示には影響しない） */

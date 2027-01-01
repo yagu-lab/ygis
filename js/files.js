@@ -1,6 +1,6 @@
 /*
  * YGIS のファイルの一覧。ファイルを増やしたら、必ずここに加えること。
- *  index.html：start を、はじめにまとめて取り寄せる（main.js から順にたどると、取り寄せの待ち時間が、段の数だけ重なるため）
+ *  js/boot.js：start を、はじめにまとめて取り寄せる
  *  sw.js：start と others を、端末に保存して、電波のない所でも使えるようにする
  */
 self.YGIS_FILES = {
@@ -55,7 +55,7 @@ self.YGIS_FILES = {
   others: [
     './', './index.html', './manifest.json', './manifest-mac.json',
     './css/base.css', './css/docks.css', './css/layout.css', './css/panels.css', './css/sheet.css', './css/splash.css',
-    './js/files.js', './js/version.js', './js/splash.js',
+    './js/boot.js', './js/files.js', './js/splash.js', './js/version.js',
     './js/analysis/cells-in.js', './js/analysis/contour-worker.js', './js/analysis/ellipsoid-worker.js', './js/analysis/fill-gaps.js',
     './js/analysis/flow-worker.js', './js/analysis/forest-worker.js', './js/analysis/overlay-worker.js', './js/analysis/overlay.js', './js/analysis/raster-maker.js',
     './js/io/raster-source.js', './js/io/raster-worker.js', './js/io/read-photo.js', './js/io/rows-worker.js', './js/io/tiff-blocks.js',
