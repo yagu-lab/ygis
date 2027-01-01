@@ -44,8 +44,10 @@ export async function openSamples(loader) {
   if (found.length < chosen.length) notify('error', `サンプルデータ${found.length ? 'の一部' : ''}を読み込めませんでした`, 'インターネットにつながる所で、もう一度お試しください。');
   const added = await loader.open(found.flat(), { quiet: true }), has = (kind) => added.some((layer) => sampleOf(layer.source.url).kind === kind);
   if (!added.length) return;
+  const way = loader.wayTo(added);
   notify('success', added.length > 1 ? `サンプルデータを ${added.length} 件読み込みました` : `「${added[0].name}」を読み込みました`, [
     has('dem') && '「2D ⇄ 3D」で、立体に切り替わります',
     !project.hasDem && '3D と計測には、サンプルDEM も必要です',
-  ].filter(Boolean), loader.wayTo(added));
+    ...way.lines,
+  ].filter(Boolean), way.actions);
 }

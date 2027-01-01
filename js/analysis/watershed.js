@@ -390,7 +390,7 @@ export class Watershed {
       for (let k = j * wide + 1, end = k + w; k < end; k++) {
         if (!isStream(k) || inflow(k)) continue;
         // 源頭から、次の合流点まで下る。流れがそろった合流点からは、続けて下る
-        for (let start = k, order = 1; start >= 0;) {
+        for (let start = k, order = 1; ;) {
           const path = [start];
           let at = start, inlets = 0;
           while (dir[at] < OUT) {
@@ -401,7 +401,6 @@ export class Watershed {
           }
           const isMeeting = inlets > 1;
           for (const run of this.#openParts(path)) links.push(this.#linkOf(run, order, count[isMeeting && run.at(-1) === at ? path.at(-2) : run.at(-1)]));
-          start = -1;
           if (!isMeeting) break;
           const meet = meets.get(at) ?? { waiting: inlets, order: 0, twins: 0 };
           meets.set(at, meet);

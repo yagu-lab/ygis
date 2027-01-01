@@ -1,10 +1,12 @@
 /** ブラウザパネル：「お気に入り」のフォルダの中のファイルと、XYZ タイル（背景図）の接続先。ダブルクリックかドラッグで、地図に加える */
+import { byName } from '../core/format.js';
 import { explain } from '../core/problem.js';
 import { getSetting, setSetting } from '../core/settings.js';
 import { folders } from '../io/folders.js';
 import { mainKind } from '../io/open-files.js';
 import { askConnection, askPlace, NOT_ITSELF } from './dialogs.js';
 import { h } from './dom.js';
+import { allowFiles, hasFiles } from './drag-source.js';
 import { icon } from './icons.js';
 import { notify } from './messages.js';
 import { Tree } from './tree.js';
@@ -15,8 +17,6 @@ const ICONS = { dem: 'raster', geojson: 'geojson', kml: 'kml', csv: 'csv', zip: 
 const KIND_NAMES = { dem: 'ラスタ（GeoTIFF）', shp: 'シェイプファイル', geojson: 'GeoJSON', kml: 'KML／KMZ', csv: 'CSV（テキストレイヤ）', zip: 'ZIP（シェイプファイル一式など）', project: 'YGIS プロジェクト' };
 const HIDDEN = /^[.$]|^(System Volume Information|lost\+found|__MACOSX)$/i;        // OS が使うフォルダは出さない
 const GONE = 'フォルダが移動・削除されたか、外付けドライブがつながっていません。';
-
-const byName = new Intl.Collator('ja', { numeric: true }).compare;
 
 /** シェイプファイルの種類（点・線・面）を、先頭の数バイトから調べる → アイコンの名前 */
 async function shapeIcon(handle) {
@@ -136,7 +136,6 @@ export function buildBrowserPanel({ connections, loader }) {
     if (!items.length || !items[0].getAsFileSystemHandle) return;
     ev.preventDefault();
     ev.stopPropagation();
-    document.body.classList.remove('dropping');
     Promise.all(items.map((item) => item.getAsFileSystemHandle().catch(() => null))).then(async (handles) => {
       const files = handles.filter((handle) => handle?.kind === 'file');
       for (const handle of handles) if (handle?.kind === 'directory') await addFavorite(handle);
@@ -151,6 +150,11 @@ export function buildBrowserPanel({ connections, loader }) {
   folders.load();
   const tools = h('div.panel-tools', {}, add, tool('refresh', '更新', () => refresh()), tool('addStar', 'お気に入りフォルダを追加…', () => addFavorite()), funnel, tool('collapseAll', 'すべて折りたたむ', () => tree.openAll(false)),
     h('span.divider'), tool('addTiles', '新しい XYZ 接続…', () => edit(null)));
-  [tools, tree.node].forEach((node) => node.addEventListener('drop', takeFolders));
-  return [tools, filter, tree.node];
+  const note = h('p.tree-drop-note', { hidden: true }, 'フォルダは「お気に入り」に登録、ファイルは地図に追加');
+  for (const node of [tools, tree.node]) {
+    node.addEventListener('dragover', (ev) => { if (hasFiles(ev)) { allowFiles(ev); note.hidden = false; } });
+    node.addEventListener('dragleave', () => { note.hidden = true; });
+    node.addEventListener('drop', (ev) => { note.hidden = true; takeFolders(ev); });
+  }
+  return [tools, filter, tree.node, note];
 }

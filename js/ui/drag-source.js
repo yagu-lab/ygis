@@ -1,4 +1,4 @@
-/** ブラウザパネルからドラッグしているもの（背景図の接続先・ファイル）。地図とレイヤパネルが受け取る */
+/** ドラッグしてきたもの：ブラウザパネルの中のもの（背景図の接続先・ファイル）と、Finder やエクスプローラーのファイル。地図とレイヤパネルが受け取る */
 const TYPE = 'application/x-ygis-source';
 let current = null;
 
@@ -14,6 +14,15 @@ export function dragSource(node, begin) {
 }
 
 export const hasSource = (ev) => !!current && ev.dataTransfer.types.includes(TYPE);
+
+/** Finder やエクスプローラーから、ファイルをドラッグしてきたか */
+export const hasFiles = (ev) => !!ev.dataTransfer?.types.includes('Files');
+
+/** ファイルを受け取れることを示す（カーソルに「＋」が付く） */
+export function allowFiles(ev) {
+  ev.preventDefault();
+  ev.dataTransfer.dropEffect = 'copy';
+}
 
 export function takeSource(ev, place = null) {
   ev.preventDefault();

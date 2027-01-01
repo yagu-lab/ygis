@@ -35,10 +35,9 @@ import { AttributeTable } from './ui/attribute-table.js';
 import { buildBrowserPanel } from './ui/browser-panel.js';
 import { Docks } from './ui/docks.js';
 import { $ } from './ui/dom.js';
-import { hasSource, takeSource } from './ui/drag-source.js';
+import { allowFiles, hasFiles, hasSource, takeSource } from './ui/drag-source.js';
 import { buildHydrologyPanel } from './ui/hydrology-panel.js';
 import { icon } from './ui/icons.js';
-import { info } from './ui/info.js';
 import { buildLayerPanel } from './ui/layer-panel.js';
 import { LayoutView } from './ui/layout-view.js';
 import { buildMapOverlay } from './ui/map-overlay.js';
@@ -105,7 +104,7 @@ function start() {
   // パネル
   const properties = app.properties = buildPropertyPanel({ project, view, results, commands, loader, paper });
   const docks = app.docks = new Docks($('main'), $('center'));
-  docks.define('layers', { title: 'レイヤ', home: 'left', body: buildLayerPanel({ project, commands, editor, layerMenu: () => layerItems(app), visibilityMenu: VISIBILITY_MENU }) });
+  docks.define('layers', { title: 'レイヤ', home: 'left', body: buildLayerPanel({ project, commands, editor, loader, layerMenu: () => layerItems(app), visibilityMenu: VISIBILITY_MENU }) });
   docks.define('parts', { title: 'パーツ一覧', home: 'left', place: 'layout', body: buildPartsPanel(sheet) });
   docks.define('browser', { title: 'ブラウザ', home: 'right', body: buildBrowserPanel({ connections, loader }) });
   docks.define('toolbox', { title: 'プロセッシングツールボックス', home: 'right', body: buildToolboxPanel({ commands, project }) });
@@ -218,21 +217,12 @@ function showProjectName(project, session) {
   project.on('layers', show);
 }
 
-/** ファイルを画面のどこに落としても読み込めるようにする。ブラウザパネルのファイルや背景図は、地図に落としても加えられる */
+/** ファイルを画面のどこに落としても読み込めるようにする（レイヤパネルの上なら、落とした位置に入る。js/ui/layer-panel.js）。ブラウザパネルのファイルや背景図は、地図に落としても加えられる */
 function acceptDrops(open) {
-  const hasFiles = (ev) => ev.dataTransfer?.types.includes('Files');
-  const show = (on) => document.body.classList.toggle('dropping', on);
-  window.addEventListener('dragover', (ev) => {
-    if (!hasFiles(ev)) return;
-    ev.preventDefault();
-    ev.dataTransfer.dropEffect = 'copy';
-    show(true);
-  });
-  window.addEventListener('dragleave', (ev) => { if (!ev.relatedTarget) show(false); });
+  window.addEventListener('dragover', (ev) => { if (hasFiles(ev)) allowFiles(ev); });
   window.addEventListener('drop', async (ev) => {
     if (!hasFiles(ev)) return;
     ev.preventDefault();
-    show(false);
     open(await droppedFiles(ev.dataTransfer));
   });
   $('map').addEventListener('dragover', (ev) => { if (hasSource(ev)) ev.preventDefault(); });

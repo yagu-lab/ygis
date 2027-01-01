@@ -3,12 +3,12 @@ import { getCrs, isGeographic, isPlane, looksLonLat, transformer, zoneFor } from
 import { num } from '../core/format.js';
 import { boxesMeet } from '../core/geometry.js';
 import { explain, Problem } from '../core/problem.js';
-import { getSetting } from '../core/settings.js';
 import { plainReading, usableTable } from '../io/csv.js';
 import { folders } from '../io/folders.js';
 import { isStyle, loadJob, pickFiles, sortOut, UNREADABLE } from '../io/open-files.js';
 import { applySaved } from '../io/project-file.js';
 import { readTableFile } from '../io/table-file.js';
+import { DBF_ENCODINGS } from '../io/text.js';
 import { kindByName, RASTER_KINDS } from '../layers/dem-layer.js';
 import { hasRows } from '../layers/layer-node.js';
 import { TileLayer } from '../layers/tile-layer.js';
@@ -17,7 +17,7 @@ import { lookInto } from '../processing/raster-job.js';
 import { askCrs, lastCrs } from '../ui/dialogs.js';
 import { notify } from '../ui/messages.js';
 import { askTable } from '../ui/table-dialog.js';
-import { completeFolder, lookKey } from './companions.js';
+import { offerFolder } from './companions.js';
 import { announce, newsOf, overlapNote } from './load-news.js';
 import { kindByValues } from './raster-kind.js';
 import { applyLook, findLook } from './style-files.js';
@@ -37,19 +37,22 @@ function datumNote({ name, epsg }, { datum }) {
   const own = getCrs(epsg).datum;
   return own !== datum && own.startsWith('JGD') ? `「${name}」は ${own}、地図は ${datum} です。測地系の違いで、数 cm〜数 m ずれることがあります` : '';
 }
-/** 見つからなかったレイヤの組を、読み方が同じものごとに分ける（1つのファイルを、違う読み方で2度加えることがある：CSV は座標の列など、ラスタは数値か写真か） */
+/** 見つからなかったレイヤの組を、読み方が同じものごとに分ける（1つのファイルを、違う読み方で2度加えることがある：CSV は座標の列など、ラスタは数値か写真か、シェイプファイルは文字コード） */
 function byReading(task) {
   const { job, targets = [] } = task, groups = new Map(), isTable = job.kind === 'csv';
   if (!targets.length) return [{ ...task }];
   for (const target of targets) {
-    const { type, source, epsg } = target.saved, table = isTable && (type === 'table' || getCrs(epsg)) ? usableTable(source.table) : null, key = JSON.stringify([type, table, isTable && epsg]);
-    if (!groups.has(key)) groups.set(key, { ...task, targets: [], job: table ? { ...job, table, epsg } : job });
+    const { type, source, epsg } = target.saved, table = isTable && (type === 'table' || getCrs(epsg)) ? usableTable(source.table) : null, encoding = job.kind === 'shp' && DBF_ENCODINGS.find((id) => id === source.encoding), key = JSON.stringify([type, table, isTable && epsg, encoding]);
+    if (!groups.has(key)) groups.set(key, { ...task, targets: [], job: { ...job, ...(table && { table, epsg }), ...(encoding && { encoding }) } });
     groups.get(key).targets.push(target);
   }
   return [...groups.values()];
 }
 /** DEM を先に読むための順番（ラスタの種類を、DEM と見比べて判断するため） */
 const orderOf = (job) => (job.kind !== 'dem' ? 2 : (kindByName(job.name ?? job.file.name) ?? 'dem') === 'dem' ? 0 : 1);
+/** .shp だけで、属性（.dbf）か座標系（.prj）のファイルが足りないか（ZIP の中のものは除く） */
+const isAlone = ({ kind, parts, source }) => kind === 'shp' && !source.entry && (!parts.dbf || !parts.prj);
+/** フォルダを登録してもらえば、付属のファイルをそろえられるか */
 const canAsk = (job) => folders.canPick && !!job.source.files[0].handle;
 
 export class Loader {
@@ -83,9 +86,10 @@ export class Loader {
    * ファイルを開く → 加えたレイヤの一覧。
    * .ygis があればプロジェクトとして開き、見つからなかったレイヤと同じ名前のファイルなら、そのレイヤを直す。
    * .shp や .tif だけが渡されたときは、分かるフォルダの中なら、付属のファイル（.dbf・.shx・.prj・.tfw）も自動でそろえる。
-   * 分からないフォルダなら、読み込んだあとに、フォルダの登録を案内する。place：入れる場所 { parent, index }、kind：ラスタの種類（省略すると、名前や値から見分ける）、quiet：読み込めたことを知らせないか、asCsv：.txt も CSV として開き、読み方をいつも尋ねるか（省略すると、.txt だけを渡されたときに開き、座標のあるものだけ尋ねる）
+   * 分からないフォルダなら、フォルダを登録するかを、1度だけ尋ねる（.shp は読み込む前に。.tif は、位置が分からなかったときだけ）。place：入れる場所 { parent, index }、kind：ラスタの種類（省略すると、名前や値から見分ける）、quiet：読み込めたことを知らせないか、asCsv：.txt も CSV として開き、読み方をいつも尋ねるか（省略すると、.txt だけを渡されたときに開き、座標のあるものだけ尋ねる）
    */
-  async open(given, { place = null, kind, quiet = false, asCsv = false } = {}) {
+  async open(given, options = {}) {
+    const { place = null, kind, quiet = false, asCsv = false } = options;
     const { entries, known, waiting } = await folders.complete(given);
     if (!entries.length) return [];
     if (this.isBusy) {
@@ -97,6 +101,9 @@ export class Loader {
       await this.openProject(projects[0], entries.filter((entry) => !projects.includes(entry)));
       return [];
     }
+    const lonely = jobs.filter((job) => isAlone(job) && !known.has(job.file) && canAsk(job) && !this.#missingFor(job).length), answer = lonely.length ? await offerFolder(lonely, waiting) : false;
+    if (answer) return this.open(given, options);                                         // 登録したフォルダから、付属のファイルをそろえて、開き直す
+    const wanted = answer === null ? jobs.filter((job) => !lonely.includes(job)) : jobs;
     const asides = [
       ignored.length && `読み込めない形式：${ignored.join('、')}（対応形式：.tif・.shp・.zip・.geojson・.kml・.kmz・.csv・.ygis）`,
       tables.length && `CSV は加えていません：${tables.join('、')}（使うときは、CSV だけを開いてください）`,
@@ -104,10 +111,10 @@ export class Loader {
     if (strays.length && !jobs.length) {
       notify('warning', `${strays[0]} だけでは開けません`, isStyle(strays[0]) ? 'レイヤを選んで、「プロパティ」の「スタイルを読み込む」から読み込んでください。' : '同じ名前の .shp（または .tif）と一緒に選んでください。');
     }
-    const tasks = jobs.sort((a, b) => orderOf(a) - orderOf(b)).map((job) => ({ job, targets: this.#missingFor(job), place, kind, asks: asCsv, known: known.has(job.file), folder: waiting.get(job.file) }));
-    const { added, repaired, lonely } = await this.run(tasks, { quiet, failures: broken, asides });
+    const tasks = wanted.sort((a, b) => orderOf(a) - orderOf(b)).map((job) => ({ job, targets: this.#missingFor(job), place, kind, asks: asCsv, known: known.has(job.file) }));
+    const { added, repaired, lost } = await this.run(tasks, { quiet, failures: broken, asides });
     this.reportRepair(repaired);
-    if (lonely.length) added.push(...await completeFolder(this, lonely, getSetting('folderGuide', true)));
+    if (lost.length && await offerFolder(lost, waiting)) added.push(...await this.open(lost.map(({ file, source }) => ({ file, handle: source.files[0].handle })), options));
     return added.filter((layer) => this.project.layers.includes(layer));
   }
 
@@ -142,25 +149,25 @@ export class Loader {
 
   /**
    * 仕分け済みの組を順に読み込む。tasks = [{ job, targets（見つからなかったレイヤ。あれば、その場所に入れる）, place（新しく加える場所）, kind（ラスタの種類が分かっているとき）,
-   *   known（同じフォルダの中は、もう確かめたか）, folder（許可すれば、中を確かめられるフォルダ）, asHeight（写真ではなく、数値のデータとして読むか）, asks（CSV の読み方を、いつも尋ねるか） }]。
+   *   known（同じフォルダの中は、もう確かめたか）, asHeight（写真ではなく、数値のデータとして読むか）, asks（CSV の読み方を、いつも尋ねるか） }]。
    * quiet：読み込めたことを知らせないか、failures・asides：いっしょに知らせる、読み込めなかったものと、開かなかったものの説明（load-news.js の announce）
    * CSV の組は、読み方の設定（見つからなかったレイヤなら .ygis の記録、座標のない表なら見当、ほかは画面で尋ねる）を決めてから読む。
-   * → { added：加えたレイヤ, repaired：直した数, news：加えたレイヤの説明（load-news.js の newsOf）, lonely：付属のファイルがなく、フォルダを登録すればそろうかもしれないもの [{ job, layer（なければ、位置が分からず、まだ加えていない）, folder, place, news（加えたときの説明）, first（加えたときの見た目） }] }
+   * → { added：加えたレイヤ, repaired：直した数, lost：位置が分からず、加えなかったラスタの組（フォルダを登録すれば、付属のファイルがそろうかもしれないもの） }
    */
   async run(given, { quiet = false, failures = [], asides = [] } = {}) {
-    const { project, view, status } = this, added = [], lonely = [], misfits = [], news = [], damaged = [];
+    const { project, view, status } = this, added = [], lost = [], misfits = [], news = [], damaged = [];
     let repaired = 0;
     if (!given.length) {
       announce(news, { failures, asides });
-      return { added, repaired, lonely, news };
+      return { added, repaired, lost };
     }
     const signal = this.begin(), tasks = await this.#readyTables(given, failures);
-    for (const [index, { job, targets = [], place, kind, known, folder, asHeight }] of tasks.entries()) {
+    for (const [index, { job, targets = [], place, kind, known, asHeight }] of tasks.entries()) {
       const { name } = job.file, prefix = tasks.length > 1 ? `（${index + 1}/${tasks.length}）` : '';
       const onProgress = (text, ratio) => status.setProgress({ text: `${prefix}${name}：${text}`, ratio });
       const failed = (error, target) => {
         const stopped = error.name === 'AbortError';
-        if (error.noPlace && !target && !known && canAsk(job)) { lonely.push({ job, folder, place }); return; }
+        if (error.noPlace && !target && !known && canAsk(job)) { lost.push(job); return; }
         if (error.needsWarp && !target) { misfits.push({ job, reason: explain(error) }); return; }
         const reason = stopped ? '読み込みを中止しました' : reasonOf(error);
         if (target) project.setDisplay(target, { reason });
@@ -178,17 +185,12 @@ export class Loader {
           } catch (error) { failed(error, target); }
         }
         if (targets.length) continue;
-        const { parts, source } = job, alone = job.kind === 'shp' && !source.entry && (!parts.dbf || !parts.prj), asks = alone && !known && canAsk(job);
         const found = await findLook(job, known);
         for (const layer of layers) {
-          if (asks && !layer.epsg && !project.epsg && !looksLonLat(layer.sourceExtent)) {                    // 場所の手がかりが何もないときは、座標系を尋ねるより先に、フォルダの登録を案内する
-            lonely.push({ job, folder, place });
-            continue;
-          }
-          const item = await this.#add(layer, job, { place, kind, alone, found });
+          const item = await this.#add(layer, job, { place, kind, found });
           if (!item) continue;
           added.push(layer);
-          if (asks) lonely.push({ job, layer, folder, place, news: item, first: lookKey(layer) }); else news.push(item);      // 案内するものは、そちらでまとめて知らせる
+          news.push(item);
         }
       } catch (error) {
         if (targets.length) targets.forEach((target) => failed(error, target)); else failed(error);
@@ -196,9 +198,9 @@ export class Loader {
     }
     this.finish(signal);
     this.showFirst(added);
-    announce(quiet ? [] : news, { failures, damaged, asides, actions: this.wayTo(added) });
+    announce(quiet ? [] : news, { failures, damaged, asides, way: this.wayTo(added) });
     if (misfits.length) this.#offerWarp(misfits);
-    return { added, repaired, lonely, news };
+    return { added, repaired, lost };
   }
 
   /** 座標系が合わず、重ねられなかったラスタ：投影変換の道具を、ファイルを入れた状態で開けるようにする */
@@ -276,8 +278,8 @@ export class Loader {
     return layers;
   }
 
-  /** 新しいレイヤを加える → お知らせの内容（座標系が選ばれず、加えなかったときは null）。alone：.shp に付属のファイルが足りないか、kind：分かっている、ラスタの種類、found：同じ名前のスタイルファイル（style-files.js の findLook） */
-  async #add(layer, job, { place, kind: given, alone, found }) {
+  /** 新しいレイヤを加える → お知らせの内容（座標系が選ばれず、加えなかったときは null）。kind：分かっている、ラスタの種類、found：同じ名前のスタイルファイル（style-files.js の findLook） */
+  async #add(layer, job, { place, kind: given, found }) {
     const { project } = this, { isRaster } = layer, spot = place ?? { index: this.#placeOf(layer) };
     if (layer.type === 'table') {
       project.add(layer, spot);
@@ -303,7 +305,7 @@ export class Loader {
     }
     const { notes, isWarning } = applyLook(layer, found);
     project.add(layer, spot);
-    const item = newsOf(layer, this, job, alone);
+    const item = newsOf(layer, this, job, isAlone(job));
     return { ...item, notes: [...item.notes, ...cautions, ...notes], isWarning: item.isWarning || isWarning || cautions.length > 0 };
   }
 
@@ -386,10 +388,11 @@ export class Loader {
     if (placed.length && placed.every((layer) => added.includes(layer))) view.zoomTo(project.extent(), { animate: false });
   }
 
-  /** 加えたレイヤが、いまの画面に入っていないとき、そこへ移るボタン → お知らせの actions（入っていれば空） */
+  /** 加えたレイヤが、どれも、いまの画面に入っていないとき：そのことの説明と、そこへ移るボタン → { lines, actions }（入っていれば、どちらも空） */
   wayTo(added) {
     const { project, view } = this, placed = added.filter((layer) => layer.extent), seen = view.viewExtent();
-    return !placed.length || !seen || placed.some((layer) => boxesMeet(layer.extent, seen)) ? [] : [['加えたデータの範囲を表示', () => view.zoomTo(project.extent(placed))]];
+    if (!placed.length || !seen || placed.some((layer) => boxesMeet(layer.extent, seen))) return { lines: [], actions: [] };
+    return { lines: ['いま表示している範囲の外にあります'], actions: [['データの場所へ移動', () => view.zoomTo(project.extent(placed))]] };
   }
 
   /** 背景図を加える。place：入れる場所 { parent, index }（省くと、点・線・面のすぐ下） */

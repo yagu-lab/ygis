@@ -87,7 +87,7 @@ export class MapView extends Emitter {
       this.requestRender();
     });
     project.on('data', (data) => {
-      for (const [layer, painter] of this.#painters) if (layer.data === data && layer.type === 'vector') painter.rebuild();
+      for (const [layer, painter] of this.#painters) if (layer.data === data && layer.type === 'vector') painter.rebuild(true);
       if (!this.#anchor && data.extent) this.#rebase();       // 何もない地図に描いた、最初の地物
       this.requestRender();
     });
@@ -139,7 +139,7 @@ export class MapView extends Emitter {
     const { rig: { origin }, project } = this, Painter = this.#painterClass(layer);
     if (!Painter) return;
     const painter = layer.type === 'dem' ? new Painter(layer, origin, this.renderer.extensions.has('OES_texture_float_linear'), () => this.requestRender())
-      : new Painter(layer, layer.type === 'tile' ? { store: this.tiles, grid: this.grid } : { origin, project });
+      : new Painter(layer, layer.type === 'tile' ? { store: this.tiles, grid: this.grid } : { origin, project, requestRender: () => this.requestRender() });
     this.#painters.set(layer, Object.assign(painter, { kind: layer.kind }));
   }
 
@@ -188,7 +188,7 @@ export class MapView extends Emitter {
       painter.applyStyle();
       painter.rebuild();
     } else {
-      painter = new VectorPainter({ ...spec, shown: true, opacity: 1 }, { origin: this.rig.origin, project: this.project });
+      painter = new VectorPainter({ ...spec, shown: true, opacity: 1 }, { origin: this.rig.origin, project: this.project, requestRender: () => this.requestRender() });
       this.#marks = new Map([...this.#marks, [name, painter]].sort(([a], [b]) => MARK_ORDER.indexOf(a) - MARK_ORDER.indexOf(b)));
     }
     this.requestRender();
@@ -587,7 +587,7 @@ export class MapView extends Emitter {
 
   /**
    * 画面とは別の所（target）に、別の視点（rig。真上から見た 2D）で、レイヤだけを描く（紙に出す地図。paper.js）。画面の表示は変わらない（3D を見ている間でも、2D で描ける）。
-   * → 背景図のタイルの具合 { waiting（まだ届いていない枚数）, failed（取り寄せられなかった枚数） }
+   * → 背景図のタイルなどの具合 { waiting（まだ届いていないタイルと、まだできていない線や面の形の数）, failed（取り寄せられなかったタイルの数） }
    */
   paintOn(target, rig, pixelRatio, sharp) {
     const { rig: screen, renderer } = this;
@@ -601,7 +601,7 @@ export class MapView extends Emitter {
     }
   }
 
-  /** レイヤを下から順に塗り重ねる。onScreen：画面に描くか（一時的な図形と水の流れも描き、背景図の不調をレイヤに知らせる） → 背景図のタイルの具合（paintOn と同じ） */
+  /** レイヤを下から順に塗り重ねる。onScreen：画面に描くか（一時的な図形と水の流れも描き、背景図の不調をレイヤに知らせる） → 背景図のタイルなどの具合（paintOn と同じ） */
   #paint(view, onScreen) {
     const { rig, project, renderer } = this, tiles = { waiting: 0, failed: 0 };
 
@@ -663,7 +663,7 @@ export class MapView extends Emitter {
         }
         stand(under.map(depthOf));
       } else if (['vector', 'flow'].includes(layer.type)) {
-        painter.update(view);
+        tiles.waiting += painter.update(view) ?? 0;
         stand(foot);
       } else if (!view.flat) {
         // ラスタどうしは、同じ場所では上のレイヤが手前に見えるよう、重なる所の下の面を抜いておく（立てた森だけは、上にあるラスタも隠す）

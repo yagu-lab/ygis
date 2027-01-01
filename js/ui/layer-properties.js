@@ -3,8 +3,10 @@
  *  見た目などの変更は、その場で地図に表れる。「適用」で決まり、「キャンセル」で、開いたとき（または最後に「適用」したとき）に戻る。
  */
 import { crsObstacle } from '../app/layer-crs.js';
+import { chosenEncoding, encodingChoices, encodingObstacle, setEncoding } from '../app/layer-encoding.js';
 import { getCrs } from '../core/crs.js';
-import { table } from './dialog.js';
+import { ENCODINGS } from '../io/text.js';
+import { option, table } from './dialog.js';
 import { h } from './dom.js';
 import { showHelp } from './help.js';
 import { icon } from './icons.js';
@@ -23,6 +25,11 @@ const PAGES = {
 };
 const LOOK_PAGES = ['style', 'labels'];                              // 一番下に「スタイルファイル」の欄を出すページ
 const PAGES_OF = { vector: ['info', 'source', 'style', 'labels', 'fields'], dem: ['info', 'source', 'style'], photo: ['info', 'source', 'style'], tile: ['info', 'style'], flow: ['info', 'style'] };
+const ENCODING_HELP = [
+  '選び直すと、元のファイルから属性を読み直します。選んだ文字コードは、プロジェクト（.ygis）に記録します。',
+  '自動判別では、ファイルの中身を調べます。UTF-8 として正しければ UTF-8、そうでなければ Shift_JIS です。',
+  '半角の英数字だけのときは、文字コードのファイル（.cpg）に従います。EUC-JP になるのは、.cpg にそう書いてあるときだけです。',
+];
 const FRAME = { key: 'propertyWindow', size: [640, 620], least: [420, 300] };      // 窓の大きさ px
 let lastPage = 'info';
 
@@ -107,7 +114,14 @@ function infoPage(layer, app) {
   return { nodes };
 }
 
-/** ソース：名前・座標系・種類 */
+/** 文字コードの選び直し（.dbf と CSV だけ） */
+function encodingSection(layer, app) {
+  const { data } = layer, obstacle = encodingObstacle(layer), chosen = chosenEncoding(layer);
+  return green('属性の文字コード', h('label.field', {}, '文字コード', h('select', { disabled: !!obstacle, onchange: ({ target }) => setEncoding(layer, target.value, app) }, encodingChoices(layer).map(([id, label]) => option(id, id || chosen ? label : `${label}（${ENCODINGS[data.encoding]}）`, id === chosen)))),
+    h('p.small', {}, obstacle || '属性の文字が化けているときに、選び直してください。', info('文字コード', ...ENCODING_HELP)));
+}
+
+/** ソース：名前・座標系・文字コード・種類 */
 function sourcePage(layer, app) {
   const { project, loader } = app, crs = getCrs(layer.epsg), obstacle = crsObstacle(layer, app);
   const name = h('input', { type: 'text', value: layer.name, autocomplete: 'off', onchange: () => { if (name.value.trim()) project.rename(layer, name.value.trim()); else name.value = layer.name; } });
@@ -118,7 +132,8 @@ function sourcePage(layer, app) {
       layer.data?.crsAssumed ? h('p.small', {}, '⚠ YGIS が仮に決めた座標系です。') : null,
       h('div', {}, h('button', { type: 'button', disabled: !!obstacle, onclick: () => app.commands.run('layerCrs') }, '座標系を選び直す…')),
       obstacle ? h('p.small', {}, obstacle) : null),
-  ];
+    layer.data?.encoding ? encodingSection(layer, app) : null,
+  ].filter(Boolean);
   return { nodes };
 }
 

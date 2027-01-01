@@ -78,13 +78,15 @@ class Folders extends Emitter {
   /** 書き出しや修復で選ばれたフォルダを、今回の起動の間だけ覚えておく */
   visit(handle) { if (!this.#visited.includes(handle)) this.#visited.push(handle); }
 
-  /** ファイルの入っているフォルダを、知っているフォルダの中から探す → { root（お気に入りなど）, path: [フォルダ名…, ファイル名] }（なければ null） */
+  /** ファイルの入っているフォルダを、知っているフォルダの中から探す。下の階層は、いくら深くてもよい → { root（お気に入りなど。いくつもあれば、読み取りの許可があるもの）, path: [フォルダ名…, ファイル名], isOpen（許可があるか） }（なければ null） */
   async locate(file) {
+    let closed = null;
     for (const root of [...this.list.map((item) => item.handle), ...this.#visited]) {
       const path = await root.resolve(file).catch(() => null);
-      if (path) return { root, path };
+      if (path && await this.#isOpen(root)) return { root, path, isOpen: true };
+      if (path) closed ??= { root, path, isOpen: false };
     }
-    return null;
+    return closed;
   }
 
   /** locate の結果 → ファイルの入っているフォルダ（読み取りの許可がいる） */
@@ -94,11 +96,14 @@ class Folders extends Emitter {
     return folder;
   }
 
+  /** locate の結果と同じフォルダにある、name と同じ名前の付属ファイル（フォルダを開けなければ、なし） */
+  #companions(place, name) { return this.parentIn(place).then((folder) => companionsIn(folder, name)).catch(() => []); }
+
   /** ファイルの参照 handle と同じフォルダ（登録済みで、読む許可のあるもの）にある、name と同じ名前のスタイルファイル → { yml, qml }（ないものは、なし） */
   async stylesBeside(handle, name) {
     const place = await this.locate(handle);
-    if (!place || !await this.#isOpen(place.root)) return {};
-    const friends = await companionsIn(await this.parentIn(place), name).catch(() => []);
+    if (!place?.isOpen) return {};
+    const friends = await this.#companions(place, name);
     return Object.fromEntries(friends.filter(({ file }) => isStyle(file.name)).map(({ file }) => [file.name.slice(-3).toLowerCase(), file]));
   }
 
@@ -111,8 +116,8 @@ class Folders extends Emitter {
     for (const { handle, file } of entries.filter((entry) => entry.handle && isLonely(entry, entries))) {
       const found = await this.locate(handle);
       if (!found) continue;
-      if (!await this.#isOpen(found.root)) { waiting.set(file, found.root); continue; }
-      const friends = await companionsIn(await this.parentIn(found), file.name).catch(() => []);
+      if (!found.isOpen) { waiting.set(file, found.root); continue; }
+      const friends = await this.#companions(found, file.name);
       known.add(file);
       added.push(...friends.filter((friend) => !entries.some((entry) => entry.file.name === friend.file.name)));
     }

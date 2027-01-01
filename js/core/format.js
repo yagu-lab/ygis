@@ -19,6 +19,12 @@ export const fixed = (value, digits) => (+value.toFixed(digits) || 0).toFixed(di
 /** 数字のうしろに付ける単位（° や % は、数字との間を空けない） */
 export const unitAfter = (unit) => (unit && !/^[°%％]/.test(unit) ? ` ${unit}` : unit);
 
+/** 数の、小数点より下のけた数 */
+export const placesOf = (value) => String(value).split('.')[1]?.length ?? 0;
+
+/** 名前の順に並べるための比べ方（「2班」は「10班」より前） */
+export const byName = new Intl.Collator('ja', { numeric: true }).compare;
+
 /** 縮尺の欄に入れた文字（「1:2500」「2,500」「２５００」のどれでもよい）→ 分母の数。読めなければ NaN か 0 */
 export const scaleFrom = (text) => Number(text.normalize('NFKC').replace(/^\s*1\s*[:/]/, '').replace(/[,\s]/g, ''));
 

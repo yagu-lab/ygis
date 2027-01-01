@@ -12,7 +12,7 @@ import { runExport } from './run-export.js';
 import { loadStyle, saveQml, saveStyle } from './style-files.js';
 
 export function registerLayerCommands(app) {
-  const { project, view, commands, selection, editor, results, loader, begin } = app;
+  const { project, view, commands, editor, results, loader, begin } = app;
   /** 1つだけ選んでいて、その種類が types のどれか（省くと、どれでも）か */
   const selected = (...types) => () => project.picked.length === 1 && (!types.length || types.includes(project.selected.type));
   const hasLayers = () => project.layers.length > 0, hasLook = () => selected()() && isDrawn(project.selected);

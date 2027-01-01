@@ -108,7 +108,9 @@ export const askPermission = (names) => openDialog('元のファイルを開き�
 ], [['キャンセル', () => false], ['ファイルを開く', () => true, true]]);
 
 /** フォルダの登録で、ブラウザに断られる場所 */
-export const NOT_ITSELF = '「デスクトップ」「書類」「ダウンロード」そのものは、ブラウザの決まりで登録できません。その中のフォルダを選んでください。';
+export const NOT_ITSELF = '「デスクトップ」「書類」「ダウンロード」「ホーム」そのものと、それより上の階層（Windows の C ドライブそのものなど）は、ブラウザの決まりで登録できません。その中のフォルダを選んでください。';
+/** 登録したフォルダを読む許可が、いつまで続くか */
+export const HOW_LONG = 'アプリとしてインストールしてあれば、フォルダを読む許可は、次に開いたときも続きます。ブラウザのタブで使うときは、開き直すと確認が出ます。「サイトアクセス時は常に許可」を選ぶと、次からは出ません。';
 const PLACES = [
   ['desktop', 'デスクトップの中のフォルダ'],
   ['documents', '書類（ドキュメント）の中のフォルダ'],
@@ -118,24 +120,25 @@ const PLACES = [
 
 /** お気に入りに登録するフォルダを、どこから選ぶか → folders.pick に渡す、最初に開く場所（'' は、前に選んだ所。キャンセルは null） */
 export const askPlace = () => openDialog('お気に入りにフォルダを登録', (finish) => [
-  h('p', {}, 'どこから選びますか？', info('登録できるフォルダ', PICKING, NOT_ITSELF, '親のフォルダを1つ登録すると、中のフォルダもすべて開けます。')),
+  h('p', {}, 'どこから選びますか？', info('登録できるフォルダ', PICKING, NOT_ITSELF, '上の階層のフォルダを1つ登録すると、その下のフォルダも、すべて対象になります。', HOW_LONG)),
   h('div.place-list', {}, PLACES.map(([place, name]) => h('button', { type: 'button', onclick: () => finish(place) }, name))),
 ], [CANCEL]);
 
 /**
- * .shp や .tif が1つだけ渡されたとき：入っているフォルダの登録（登録済みなら、読み取りの許可）を案内する → true（フォルダを開く）、false（このまま読み込む）、null（読み込むのをやめる）
- * files：[{ name, isShown（図形だけは表示できたか） }]、folder：登録してあるフォルダの名前、problem：うまくいかなかった理由
+ * .shp や .tif が1つだけ渡されたときの案内 → true（フォルダを登録する。登録済みなら、読み取りを許可する）、false（図形のみ開く）、null（やめる）
+ * jobs：渡されたもの（open-files.js の sortOut の組）、folder：登録してあるフォルダの名前、problem：うまくいかなかった理由
  */
-export function askFolder({ files, folder, problem }) {
-  const quiet = h('input', { type: 'checkbox', checked: !getSetting('folderGuide', true), onchange: () => setSetting('folderGuide', !quiet.checked) }), shown = files.every(({ isShown }) => isShown);
-  const names = files.map(({ name }) => name).join('、');
-  return openDialog(folder ? 'フォルダを開く許可' : 'フォルダの登録', [
-    h('p', {}, shown ? `${names} の属性（.dbf）と座標系（.prj）は、まだ読み込めていません。` : `${names} には、位置情報のファイル（.tfw など）が必要です。`,
-      info('フォルダの登録', 'ブラウザは、許可がないと、同じフォルダのほかのファイルを読めません。', '一度登録すると、次からは .shp や .tif を1つ開くだけで、付属のファイルも自動で読み込みます。', PICKING, NOT_ITSELF)),
-    h('p', {}, folder ? `登録済みのフォルダ「${folder}」を開くことを許可すると、まとめて読み込みます。` : '入っているフォルダを登録すると、まとめて読み込みます。'),
+export function askFolder(jobs, { folder, problem }) {
+  const shapes = jobs.some(({ kind }) => kind === 'shp'), parts = shapes ? '属性・座標系' : '位置情報', name = jobs.length > 1 ? `${jobs.length} 件のファイル` : `${jobs[0].file.name} `;
+  const choice = (title, about, onclick) => h('button', { type: 'button', onclick }, h('strong', {}, title), h('small', {}, about));
+  return openDialog(`${name}を開く`, (finish) => [
     problem ? h('p.problem', { role: 'alert' }, problem) : null,
-    h('label.check', {}, quiet, '今後、この案内を出さない'),
-  ], [CANCEL, ['このまま読み込む', () => false], [folder ? '許可して読み込む' : 'フォルダを登録して読み込む…', () => true, true]]);
+    h('div.place-list', {},
+      choice(folder ? 'フォルダを許可' : 'フォルダを登録…', `${parts}も一緒に読み込みます。${folder ? `登録済みの「${folder}」を、読めるようにします` : '次からは、下の階層も含めて、自動でそろえます'}`, () => finish(true)),
+      shapes ? choice('図形のみ開く', '属性・座標系なしで、すぐに開きます', () => finish(false)) : null),
+    h('p.small', {}, `${shapes ? '.shp・.shx・.dbf・.prj・.cpg' : '.tif と .tfw'} をまとめてドロップしても、一緒に読み込めます。`,
+      info('フォルダの登録', 'ブラウザは、許可がないと、同じフォルダのほかのファイルを読めません。', '上の階層のフォルダを一度登録すると、次からは、その下のどのフォルダの .shp や .tif も、1つ開くだけで、付属のファイルを自動で読み込みます。', HOW_LONG, PICKING, NOT_ITSELF)),
+  ], [CANCEL]);
 }
 
 /** 見つからないファイルの探し方を選んでもらう → 'folder' 'files' null（あとで） */

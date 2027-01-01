@@ -2,7 +2,7 @@
  * ファイルを開く：選択画面・ドラッグ＆ドロップ・フォルダから受け取ったファイルを仕分けて、レイヤとして読み込む。
  *  受け取ったファイル entry = { file, handle（元ファイルへの参照。使えないブラウザでは null）, ref（.ygis に記録した参照の番号）, inFolder（フォルダごと渡されたものの中にあったか） }
  *  レイヤには、あとで開き直せるように source を持たせる：
- *   { files: [{ name, size, lastModified, handle, ref }]（先頭が本体）, entry（ZIP の中の名前）, url（付属のサンプル）, table（CSV の読み方の設定。csv.js） }
+ *   { files: [{ name, size, lastModified, handle, ref }]（先頭が本体）, entry（ZIP の中の名前）, url（付属のサンプル）, table（CSV の読み方の設定。csv.js）, encoding（選び直した、属性の文字コード） }
  */
 import { ask } from '../core/background.js';
 import { detectFromText, refusal } from '../core/crs.js';
@@ -13,7 +13,7 @@ import { FeatureSet } from '../layers/feature-set.js';
 import { PhotoLayer } from '../layers/photo-layer.js';
 import { TableLayer } from '../layers/table-layer.js';
 import { GEOMETRY_NAMES, VectorLayer } from '../layers/vector-layer.js';
-import { readCsv, readTable } from './csv.js';
+import { headOf, readCsv, readTable } from './csv.js';
 import { readDbf } from './dbf.js';
 import { readGeoJson } from './geojson.js';
 import { readKml } from './kml.js';
@@ -212,19 +212,33 @@ function supported(found) {
   return found.epsg ?? null;
 }
 
-/** .shp があれば読める。属性（.dbf）がないときは、番号のフィールド id を付ける */
-async function loadShp({ file, parts, source }, { onProgress }) {
+/** .dbf の行を、図形の数 count に合わせる（足りない行は、空欄にする。削除の印が付いた行は null） */
+const rowsFor = ({ fields, records }, count) => Array.from({ length: count }, (_, i) => (records[i] === undefined ? fields.map(() => null) : records[i]));
+
+/** 属性を、別の文字コードで読み直す関数を作る：(文字コード。'' なら自動判別) → { fields, rows（地物と同じ並び）, encoding, record（レイヤの source に記録する、読み方の設定） } */
+const dbfDecoder = ({ dbf, cpg }, count) => async (encoding) => {
+  const table = readDbf(await dbf.arrayBuffer(), await cpg?.text(), encoding);
+  return { ...table, rows: rowsFor(table, count).filter(Boolean), record: { encoding: encoding || undefined } };
+};
+/** CSV のもの。table・epsg：読み込んだときの、読み方の設定と座標系 */
+const csvDecoder = (file, table, epsg) => async (encoding, progress) => {
+  const bytes = new Uint8Array(await file.arrayBuffer()), [before, now] = [table, { ...table, encoding }].map((each) => headOf(bytes, each).names), renamed = (name) => now[before.indexOf(name)] ?? '';
+  const next = { ...table, encoding, x: renamed(table.x), y: renamed(table.y), z: renamed(table.z) }, { fields, rows, features } = await (table.x ? readCsv(bytes, next, epsg, progress) : readTable(bytes, progress, next));
+  return { fields, rows: rows ?? features.map(({ values }) => values), encoding, record: { table: next } };
+};
+
+/** .shp があれば読める。属性（.dbf）がないときは、番号のフィールド id を付ける。encoding：選ばれていた文字コード（省略すると、自動で見分ける） */
+async function loadShp({ file, parts, source, encoding: chosen }, { onProgress }) {
   onProgress('図形と属性を読み込んでいます', 0.3);
   const epsg = supported(detectFromText(await parts.prj?.text()));
   const { geometry, shapes, extra, isBroken } = readShp(await file.arrayBuffer());
-  const table = parts.dbf && readDbf(await parts.dbf.arrayBuffer(), await parts.cpg?.text());
+  const table = parts.dbf && readDbf(await parts.dbf.arrayBuffer(), await parts.cpg?.text(), chosen);
   const { fields, records, encoding } = table || { fields: [{ name: 'id', type: 'N', length: 10, decimals: 0 }], records: shapes.map((_, i) => [i + 1]), encoding: null };
   const damage = isBroken ? 'ファイル（.shp）が壊れているため、読み取れた図形だけを表示しています。'
     : table === null ? '属性（.dbf）が壊れているため、図形だけを表示しています。'
       : records.length !== shapes.length ? `図形（${num(shapes.length)} 件）と属性（${num(records.length)} 件）の数が合いません。` : '';
-  const features = shapes.map((shape, i) => ({ shape, values: records[i] === undefined ? fields.map(() => null) : records[i] }))
-    .filter(({ values }) => values);            // 削除の印が付いた行は除く
-  return [new VectorLayer(baseName(file.name), new FeatureSet({ geometry, fields, features, extra, encoding, damage }, epsg, source))];
+  const rows = rowsFor({ fields, records }, shapes.length), features = shapes.map((shape, i) => ({ shape, values: rows[i] })).filter(({ values }) => values);            // 削除の印が付いた行は除く
+  return [new VectorLayer(baseName(file.name), new FeatureSet({ geometry, fields, features, extra, encoding, damage }, epsg, { ...source, ...(chosen && { encoding }) }, table ? dbfDecoder(parts, shapes.length) : null))];
 }
 
 async function loadGeoJson({ file, source }, { onProgress }) {
@@ -251,10 +265,10 @@ async function loadCsv({ file, source, table, epsg }, progress) {
   const bytes = new Uint8Array(await file.arrayBuffer()), name = baseName(file.name), { encoding } = table, origin = { ...source, table };
   if (!table.x) {
     const { fields, rows } = await readTable(bytes, progress, table);
-    return [new TableLayer(name, { fields, features: rows.map((values) => ({ values })), encoding, source: origin })];
+    return [new TableLayer(name, { fields, features: rows.map((values) => ({ values })), encoding, source: origin, decode: csvDecoder(file, table, epsg) })];
   }
   const { fields, features, note } = await readCsv(bytes, table, epsg, progress);
-  const layer = new VectorLayer(name, new FeatureSet({ geometry: 'point', fields, features, encoding, notes: note ? [note] : [] }, epsg, origin));
+  const layer = new VectorLayer(name, new FeatureSet({ geometry: 'point', fields, features, encoding, notes: note ? [note] : [] }, epsg, origin, csvDecoder(file, table, epsg)));
   layer.style.heightField = table.z;
   return [layer];
 }

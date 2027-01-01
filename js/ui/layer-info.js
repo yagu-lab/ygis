@@ -4,11 +4,11 @@ import { bytes, num, short, unitAfter } from '../core/format.js';
 import { NODATA } from '../io/dem-format.js';
 import { folders } from '../io/folders.js';
 import { extension } from '../io/open-files.js';
+import { ENCODINGS } from '../io/text.js';
 import { RASTER_KINDS } from '../layers/dem-layer.js';
 import { GEOMETRY_NAMES } from '../layers/vector-layer.js';
 import { FIELD_TYPES } from './field-input.js';
 
-const ENCODINGS = { 'utf-8': 'UTF-8', shift_jis: 'Shift_JIS', 'euc-jp': 'EUC-JP', 'utf-16': 'UTF-16' };
 const EXTRAS = { Z: '（Z 値付き）', M: '（M 値付き）' };
 const CRS_KINDS = { plane: '投影座標系（横メルカトル図法）', utm: '投影座標系（UTM 図法）', geographic: '地理座標系（緯度・経度）', mercator: '投影座標系（メルカトル図法）' };
 const STORAGE = { shp: 'ESRI Shapefile', geojson: 'GeoJSON', json: 'GeoJSON', kml: 'KML', kmz: 'KMZ', csv: 'CSV', tsv: 'CSV（タブ区切り）', txt: 'CSV（テキスト）', tif: 'GeoTIFF', tiff: 'GeoTIFF' };

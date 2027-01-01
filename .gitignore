@@ -17,3 +17,6 @@ manual-screenshots/
 manual-screenshots-self/
 YGIS_Manual_*
 取扱説明書_作成用/
+
+# 動作を確かめるための、大きなデータの一時置き場（終わったら中身ごと消す）
+test-local-data/

@@ -1,5 +1,9 @@
 /** 文字コード（UTF-8 と Shift_JIS）の判別と変換 */
 
+/** 属性や CSV を読むときに選べる文字コード（TextDecoder での名前 → 画面に出す名前） */
+export const ENCODINGS = { 'utf-8': 'UTF-8', shift_jis: 'Shift_JIS', 'euc-jp': 'EUC-JP', 'utf-16': 'UTF-16' };
+export const DBF_ENCODINGS = ['utf-8', 'shift_jis', 'euc-jp'];        // このうち、.dbf にあるもの
+
 /** UTF-8 として正しいか。末尾で文字が途切れているのは許す（フィールドの長さで切られた .dbf があるため） */
 export function isUtf8(bytes) {
   try {

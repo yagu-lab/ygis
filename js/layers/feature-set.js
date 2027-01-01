@@ -3,8 +3,8 @@
  *  features = [{ source（元の座標の図形。空なら null）, shape（地図の座標系の図形）, box（範囲）, values（属性の値の並び） }]
  *  変更は必ず change() を通す。前後の状態を覚えておき、「元に戻す」「やり直す」と、保存が必要かの判断に使う。
  */
-import { transformer } from '../core/crs.js';
-import { growBox, mapPoints } from '../core/geometry.js';
+import { isSameFrame, transformer } from '../core/crs.js';
+import { growBox, linesOf, mapPoints } from '../core/geometry.js';
 
 export class FeatureSet {
   #done = [];                     // 行った操作（新しいものほど後ろ）
@@ -15,11 +15,11 @@ export class FeatureSet {
 
   /**
    * set = { geometry, fields, features: [{ shape, values }], extra（'Z' 'M'：この版では書き戻せない値を持つ）, encoding, mixed（ほかの種類の図形も入ったファイルか）, damage（ファイルが壊れていて、読み取れなかったものがあるときの説明）, notes（読み込んだときに、1度だけ知らせること） }
-   * source：元ファイルへの参照（open-files.js）
+   * source：元ファイルへの参照（open-files.js）、decode：属性を、別の文字コードで読み直す関数（open-files.js。YGIS が書いたあとのファイルや、選び直す必要のない形式では null）
    */
-  constructor(set, epsg, source = null) {
+  constructor(set, epsg, source = null, decode = null) {
     const { geometry, fields, features, extra = '', encoding = null, mixed = false, damage = '', notes = [] } = set;
-    Object.assign(this, { geometry, fields, extra, encoding, mixed, damage, notes, epsg, source });
+    Object.assign(this, { geometry, fields, extra, encoding, mixed, damage, notes, epsg, source, decode });
     this.features = features.map(({ shape, values }) => ({ source: shape && closeRings(geometry, shape), values }));
     this.sourceExtent = joinBoxes(this.features.map((f) => boxOf(geometry, f.source)));      // 元ファイルの座標での範囲（座標系の見当をつけるため）
   }
@@ -31,16 +31,16 @@ export class FeatureSet {
 
   /** 同じ内容の、別の集まり（編集しても、元には影響しない） */
   copy() {
-    const { geometry, fields, extra, encoding, mixed, damage, epsg, source } = this;
-    return Object.assign(new FeatureSet({ geometry, fields, extra, encoding, mixed, damage, features: this.features.map((f) => ({ shape: f.source, values: f.values })) }, epsg, source), { crsAssumed: this.crsAssumed });
+    const { geometry, fields, extra, encoding, mixed, damage, epsg, source, decode } = this;
+    return Object.assign(new FeatureSet({ geometry, fields, extra, encoding, mixed, damage, features: this.features.map((f) => ({ shape: f.source, values: f.values })) }, epsg, source, decode), { crsAssumed: this.crsAssumed });
   }
 
   /** 地図の座標系 epsg に変換する */
   projectTo(epsg) {
     this.#mapEpsg = epsg;
-    const convert = transformer(this.epsg, epsg);
+    const convert = transformer(this.epsg, epsg), isSame = isSameFrame(this.epsg, epsg);
     for (const feature of this.features) {
-      feature.shape = feature.source && closeRings(this.geometry, mapPoints(this.geometry, feature.source, convert));
+      feature.shape = feature.source && (isSame ? feature.source : closeRings(this.geometry, mapPoints(this.geometry, feature.source, convert)));       // 座標が同じなら、同じ図形を使い、メモリを節約する
       feature.box = boxOf(this.geometry, feature.shape);
     }
     this.#measure();
@@ -99,9 +99,15 @@ export class FeatureSet {
 
   /** いまの内容を保存した印を付ける（QGIS と同じく、保存より前には戻せない）。source：保存したファイルへの参照 */
   markSaved(source) {
-    this.source = source;
+    Object.assign(this, { source, decode: null });
     this.#done = [];
     this.#undone = [];
+  }
+
+  /** 属性を読み直したあとの整え：やり直せる操作（読み直す前の文字が入っている）を忘れる */
+  renew() {
+    this.#undone = [];
+    this.#measure();
   }
 
   // ---- 操作の種類ごとの変更 ----
@@ -171,7 +177,7 @@ export class FeatureSet {
 const pointsOf = (geometry, shape) => shape.flat({ point: 0, line: 1, polygon: 2 }[geometry]);
 
 /** 図形を囲む範囲（空の図形は null） */
-const boxOf = (geometry, shape) => shape && growBox(pointsOf(geometry, shape));
+const boxOf = (geometry, shape) => shape && (geometry === 'point' ? growBox(shape) : linesOf(geometry, shape).reduce((box, line) => growBox(line, box), undefined));
 
 /** 範囲の一覧をすべて含む範囲（なければ null） */
 function joinBoxes(boxes) {
@@ -183,7 +189,7 @@ function joinBoxes(boxes) {
 function closeRings(geometry, shape) {
   if (geometry !== 'polygon') return shape;
   return shape.map((polygon) => polygon.map((ring) => {
-    const [first, last] = [ring[0], ring.at(-1)];
-    return [...(first[0] === last[0] && first[1] === last[1] ? ring.slice(0, -1) : ring), first];
+    const first = ring[0], last = ring.at(-1);
+    return first[0] === last[0] && first[1] === last[1] ? ring.with(-1, first) : [...ring, first];
   }));
 }

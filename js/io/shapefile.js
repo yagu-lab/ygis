@@ -33,17 +33,17 @@ export function readShp(buffer) {
 function readShape(view, at, length) {
   if (length < 20) return null;                                        // 空の図形（種類の番号 0）など
   const kind = view.getInt32(at, true) % 10;
-  const point = (k) => [view.getFloat64(k, true), view.getFloat64(k + 8, true)];
-  const points = (from, count) => Array.from({ length: count }, (_, i) => point(from + i * 16));
-  if (kind === 1) return [point(at + 4)];
+  if (kind === 1) return [[view.getFloat64(at + 4, true), view.getFloat64(at + 12, true)]];
   if (![3, 5, 8].includes(kind)) return null;
   if (length < 44) return undefined;
   const parts = kind === 8 ? 0 : view.getInt32(at + 36, true), total = view.getInt32(at + (kind === 8 ? 36 : 40), true), base = at + (kind === 8 ? 40 : 44) + parts * 4;
   if (parts < 0 || total < 0 || base + total * 16 > at + length) return undefined;
-  if (kind === 8) return keep(points(base, total));
+  const numbers = new Float64Array(view.buffer.slice(base, base + total * 16));            // 点が何百万個あっても速いように、まとめて取り出す
+  const points = (from, to) => { const list = []; for (let i = from; i < to; i++) list.push([numbers[i * 2], numbers[i * 2 + 1]]); return list; };
+  if (kind === 8) return keep(points(0, total));
   const starts = Array.from({ length: parts }, (_, i) => view.getInt32(at + 44 + i * 4, true));
   if (starts.some((start, i) => start < 0 || start > (starts[i + 1] ?? total))) return undefined;
-  const lines = starts.map((start, i) => points(base + start * 16, (starts[i + 1] ?? total) - start));
+  const lines = starts.map((start, i) => points(start, starts[i + 1] ?? total));
   if (kind === 3) return keep(lines.filter((line) => line.length > 1));
   return keep(groupRings(lines.filter((ring) => ring.length > 3)));
 }

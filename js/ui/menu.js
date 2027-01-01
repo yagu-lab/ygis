@@ -11,7 +11,7 @@ import { icon } from './icons.js';
 
 const SLOW_MS = 160;                   // 開いている右のメニューへ、斜めに動かしている間は切り替えない時間
 
-let opened = [];                       // 開いているメニューの要素（後ろほど深い）
+const opened = [];                     // 開いているメニューの要素（後ろほど深い）
 let onClosed = null;
 let timer = 0;
 

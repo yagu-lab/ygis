@@ -9,7 +9,8 @@ import { clamp } from '../core/format.js';
 import { FLOW_LIMITS } from '../layers/flow-layer.js';
 import { unitRgb } from './color-ramps.js';
 import { LINE_FRAGMENT, LINE_VERTEX } from './shaders.js';
-import { instanced, LIFT_PX } from './vector-painter.js';
+import { LIFT_PX } from './vector-painter.js';
+import { instanced } from './vector-pieces.js';
 
 const MOST = FLOW_LIMITS.grains[1];
 const TAIL = 12;                         // 尾の点の数（頭も数える）

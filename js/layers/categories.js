@@ -1,4 +1,5 @@
 /** 点・線・面の塗り分け：「カテゴリ色」＝属性の値ごと（QGIS の「カテゴリ値による定義」）と、「段階」＝数値の大きさごと（QGIS の「連続値による定義」）に、地物を分けて、色を割り当てる */
+import { byName } from '../core/format.js';
 import { classLabels, isHexColor } from '../map/color-ramps.js';
 
 export const MOST_CATEGORIES = 100;                    // これより種類が多いときは、数の少ないものから「そのほか」にまとめる
@@ -6,7 +7,6 @@ export const OTHER_COLOR = '#9aa09c';
 const COLORS = ['#1f78b4', '#e6820e', '#2f9e4f', '#d7301f', '#8453b0', '#d3ae00', '#12a5b0', '#d9489a', '#7a5a34', '#8db92e', '#4653c4', '#f08a80'];
 const GOLDEN = 137.508;                                // 色相をこの角度ずつずらすと、いくつ作っても、近い色が続かない
 const FEW = 30;                                        // 分けるのに向くフィールドとみなす、値の種類の上限
-const byName = new Intl.Collator('ja', { numeric: true }).compare;
 /** 値の順（空欄は最後、「そのほか」はその後ろ） */
 const byValue = ({ value: a }, { value: b }) => (a === null) - (b === null) || !a - !b || byName(a, b);
 
@@ -66,6 +66,12 @@ export function withColors(known, values) {
   if (!fresh.length) return known;
   const all = [...known, ...fresh.map((value, i) => ({ value, color: colorAt(known.length + i) }))], isNatural = inNaturalOrder(known).every((item, k) => item === known[k]);
   return isNatural ? inNaturalOrder(all) : all;
+}
+
+/** 属性の文字が変わったときに、色の一覧の値を、新しいものに合わせる。pairs：[[前の値, 新しい値]…] */
+export function renameValues(categories, pairs) {
+  const now = new Map(pairs.map((pair) => pair.map(keyOf))), moved = categories.map((item) => ({ ...item, value: now.get(item.value) ?? item.value }));
+  return [...new Map(moved.map((item) => [item.value, item])).values()];
 }
 
 /** 初めに選んでおくフィールド：値が何種類かに分かれる、最初のもの（なければ1つ目） */

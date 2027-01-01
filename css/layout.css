@@ -66,12 +66,15 @@ header { background: var(--chrome); border-bottom: 1px solid var(--line); }
 #map canvas:focus-visible { box-shadow: inset 0 0 0 2px var(--accent); }
 
 #messages { position: absolute; z-index: 5; top: 50%; left: 50%; display: grid; grid-template-columns: minmax(0, 1fr); gap: 7px; justify-items: center; width: calc(100% - 40px); max-height: calc(100% - 20px); overflow: hidden; transform: translate(-50%, -50%); pointer-events: none; }
-.message { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 0 10px; width: max-content; min-width: min(300px, 100%); max-width: min(620px, 100%); padding: 10px 8px 11px 12px; border-left: 5px solid; border-radius: 6px; background: var(--panel); box-shadow: var(--shadow); pointer-events: auto; }
-.message > .icon { width: 20px; height: 20px; }
-.message > .icon-button { align-self: start; margin-top: -3px; }
-.message-body { display: grid; gap: 4px; overflow-wrap: anywhere; -webkit-user-select: text; user-select: text; }
-.message-actions { display: flex; -webkit-user-select: none; user-select: none; flex-wrap: wrap; gap: 6px 8px; margin-top: 5px; }
-.message-actions button { padding: 5px 12px; }
+/* お知らせ：文の幅には限りを付け、ボタンの列は、狭い画面でないかぎり折り返さない */
+.message { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 0 8px; width: max-content; min-width: min(220px, 100%); max-width: 100%; padding: 7px 5px 8px 9px; border-left: 4px solid; border-radius: 5px; background: var(--panel); box-shadow: var(--shadow); font-size: var(--small); line-height: 1.45; pointer-events: auto; }
+.message > .icon { width: 16px; height: 16px; margin-top: 1px; }
+.message > .icon-button { align-self: start; padding: 1px; margin-top: -2px; }
+.message > .icon-button .icon { width: 14px; height: 14px; }
+.message-body { display: grid; gap: 2px; overflow-wrap: anywhere; -webkit-user-select: text; user-select: text; }
+.message-body > :is(strong, p) { max-width: 380px; }
+.message-actions { display: flex; -webkit-user-select: none; user-select: none; flex-wrap: wrap; gap: 5px 6px; margin-top: 5px; }
+.message-actions button { padding: 3px 9px; font-size: inherit; white-space: nowrap; }
 .message.info { border-color: #3d7fb5; }
 .message.success { border-color: var(--accent); }
 .message.warning { border-color: var(--highlight); }
@@ -120,8 +123,6 @@ header { background: var(--chrome); border-bottom: 1px solid var(--line); }
 #credit { position: absolute; right: 10px; bottom: 6px; display: flex; max-width: max(140px, calc(100% - 200px)); font-size: var(--small); line-height: 1.45; pointer-events: none; }
 #credit > span { flex: none; }
 #credit a { color: inherit; pointer-events: auto; }
-#dropHint { position: absolute; z-index: 8; inset: 10px; display: none; place-items: center; border: 3px dashed var(--accent); border-radius: 12px; background: rgb(220 236 250 / .85); font-size: 20px; font-weight: bold; color: var(--accent-dark); pointer-events: none; }
-.dropping #dropHint { display: grid; }
 
 /* ステータスバー */
 #statusbar { display: flex; background: var(--chrome); align-items: stretch; min-height: 27px; padding-bottom: env(safe-area-inset-bottom); border-top: 1px solid var(--line); font-size: var(--small); white-space: nowrap; }

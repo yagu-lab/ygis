@@ -2,8 +2,9 @@
 import { isPlane } from '../core/crs.js';
 import { explain } from '../core/problem.js';
 import { setSetting } from '../core/settings.js';
-import { DELIMITERS, doubtOf, ENCODINGS, guessColumns, guessTable, headOf } from '../io/csv.js';
+import { DELIMITERS, doubtOf, guessColumns, guessTable, headOf } from '../io/csv.js';
 import { pickFiles, sortOut, UNREADABLE } from '../io/open-files.js';
+import { ENCODINGS } from '../io/text.js';
 import { CANCEL, openDialog, option } from './dialog.js';
 import { crsOptions, lastCrs } from './dialogs.js';
 import { h } from './dom.js';

@@ -5,7 +5,7 @@ export class TableLayer extends LayerNode {
   type = 'table';
   extent = null;
 
-  /** data = { fields, features：[{ values }], encoding, source（元ファイルへの参照。open-files.js） } */
+  /** data = { fields, features：[{ values }], encoding, source（元ファイルへの参照。open-files.js）, decode（FeatureSet と同じ） } */
   constructor(name, data) {
     super();
     Object.assign(this, { name, data });

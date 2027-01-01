@@ -1,11 +1,12 @@
 /**
- * レイヤパネル：レイヤとグループを、1つ1行の木で表示し、表示の切替と並べ替えを扱う。ブラウザパネルからのドロップも受ける。
+ * レイヤパネル：レイヤとグループを、1つ1行の木で表示し、表示の切替と並べ替えを扱う。ブラウザパネルや、Finder・エクスプローラーからのドロップも、落とした位置に受ける。
  *  行は、Ctrl（Mac は ⌘）と Shift で、いくつも選べる（project.picked）。チェックとドラッグは、選んでいるものすべてに働く。
  *  行に出すのは名前と小さな印だけ。詳しい内容や見た目の設定は、「プロパティ」パネル・レイヤプロパティ・右クリックにある。凡例のあるもの（ラスタと、「カテゴリ色」の点・線・面）は、行の左の ▸ で凡例を開ける。
  */
 import { num } from '../core/format.js';
+import { droppedFiles } from '../io/open-files.js';
 import { h } from './dom.js';
-import { hasSource, takeSource } from './drag-source.js';
+import { allowFiles, hasFiles, hasSource, takeSource } from './drag-source.js';
 import { icon } from './icons.js';
 import { rasterLegend, vectorLegend } from './legend.js';
 import { menuItems, onContextMenu, opensMenu } from './menu.js';
@@ -17,7 +18,7 @@ const LAYER_ICONS = { dem: 'raster', photo: 'raster', table: 'table', tile: 'glo
 const EDGE = 0.28;                     // グループの行の上下、この割合に落としたら外側（真ん中なら中）に入れる
 
 /** layerMenu() → 選択中のものの、右クリックのメニュー、visibilityMenu：「表示の管理」の一覧 → パネルに入れる部品の一覧 */
-export function buildLayerPanel({ project, commands, editor, layerMenu, visibilityMenu }) {
+export function buildLayerPanel({ project, commands, editor, loader, layerMenu, visibilityMenu }) {
   const host = h('ul.layers', { role: 'tree' });
   const rows = new Map();              // レイヤ・グループ → { node, sync }
   let dragged = [];                    // ドラッグ中のレイヤ・グループ
@@ -36,6 +37,7 @@ export function buildLayerPanel({ project, commands, editor, layerMenu, visibili
     rows.clear();
     host.replaceChildren(...branch(project.root.children));
     host.scrollTop = scrollTop;
+    if (!rows.has(anchor)) anchor = null;                // 消したレイヤを、覚えたままにしない（中のデータが、メモリに残るため）
     syncSelection();
   };
 
@@ -64,12 +66,14 @@ export function buildLayerPanel({ project, commands, editor, layerMenu, visibili
   /** 行の中の部品や右クリックを使うとき：選んでいるものの1つなら、選んだまま。違えば、それだけを選ぶ */
   const keepOrSelect = (item) => { if (!project.picked.includes(item)) project.select(item); };
 
-  const accepts = (ev) => hasSource(ev) || ev.dataTransfer.types.includes(DRAG_TYPE);
+  const accepts = (ev) => hasFiles(ev) || hasSource(ev) || ev.dataTransfer.types.includes(DRAG_TYPE);
+  const allow = (ev) => { if (hasFiles(ev)) allowFiles(ev); else ev.preventDefault(); };
   /** 落とされたものを、place = { parent, index } に入れる */
   const drop = (ev, place) => {
     ev.stopPropagation();
     if (hasSource(ev)) { takeSource(ev, place); return; }
     ev.preventDefault();
+    if (hasFiles(ev)) { droppedFiles(ev.dataTransfer).then((entries) => loader.open(entries, { place })); return; }
     if (dragged.length) project.move(dragged, place.parent, place.index);
     dragged = [];
   };
@@ -122,10 +126,11 @@ export function buildLayerPanel({ project, commands, editor, layerMenu, visibili
     });
     onContextMenu(title, () => { keepOrSelect(item); return layerMenu(); });
 
-    // 並べ替え：行の上半分に落とすと上へ、下半分なら下へ。グループの真ん中なら、その中へ入れる
+    // 並べ替え：行の上半分に落とすと上へ、下半分なら下へ。グループの真ん中と、空のグループの「レイヤをここへドラッグ」なら、その中へ入れる
     const zoneOf = (ev) => {
       const box = title.getBoundingClientRect(), t = (ev.clientY - box.top) / box.height;
       if (!isGroup) return t < 0.5 ? 'above' : 'below';
+      if (!title.contains(ev.target)) return 'inside';
       return t < EDGE ? 'above' : t > 1 - EDGE && (!item.expanded || !item.children.length) ? 'below' : 'inside';
     };
     const clear = () => node.classList.remove('drop-above', 'drop-below', 'drop-inside');
@@ -140,17 +145,16 @@ export function buildLayerPanel({ project, commands, editor, layerMenu, visibili
       setTimeout(() => badge.remove());
     });
     title.addEventListener('dragend', () => { dragged = []; });
-    const target = isGroup ? title : node;
-    target.addEventListener('dragover', (ev) => {
+    node.addEventListener('dragover', (ev) => {
       if (!accepts(ev)) return;
       ev.stopPropagation();
       clear();
       if (dragged.some((node) => node.type === 'group' && node.holds(item))) return;      // グループを、自分の中には入れられない
-      ev.preventDefault();
+      allow(ev);
       node.classList.add(`drop-${zoneOf(ev)}`);
     });
-    target.addEventListener('dragleave', clear);
-    target.addEventListener('drop', (ev) => {
+    node.addEventListener('dragleave', clear);
+    node.addEventListener('drop', (ev) => {
       if (!accepts(ev)) return;
       clear();
       const zone = zoneOf(ev), { parent } = item;
@@ -160,15 +164,26 @@ export function buildLayerPanel({ project, commands, editor, layerMenu, visibili
   }
 
   // 一覧の下の空いている所に落としたら、一番下に入れる
-  host.addEventListener('dragover', (ev) => { if (accepts(ev)) ev.preventDefault(); });
-  host.addEventListener('drop', (ev) => { if (accepts(ev)) drop(ev, { parent: project.root, index: project.root.children.length }); });
+  const markEnd = (on) => host.lastElementChild?.classList.toggle('drop-below', on);
+  host.addEventListener('dragover', (ev) => {
+    if (!accepts(ev)) return;
+    ev.stopPropagation();
+    allow(ev);
+    markEnd(true);
+  });
+  host.addEventListener('dragleave', () => markEnd(false));
+  host.addEventListener('drop', (ev) => {
+    if (!accepts(ev)) return;
+    markEnd(false);
+    drop(ev, { parent: project.root, index: project.root.children.length });
+  });
   onContextMenu(host, () => menuItems(commands, ['addData', 'addGroup', null, 'expandAll', 'collapseAll']));
 
   project.on('layers', rebuild);
   project.on('style', (item) => rows.get(item)?.sync());
   for (const [source, type] of [[project, 'data'], [project, 'ground'], [editor, 'change']]) source.on(type, () => rows.forEach((row, item) => { if (item.data) row.sync(); }));
   project.on('selection', () => {
-    if (project.picked.length === 1) anchor = project.selected;
+    if (project.picked.length < 2) anchor = project.selected;
     syncSelection();
     rows.get(project.selected)?.node.firstChild.scrollIntoView({ block: 'nearest' });
   });

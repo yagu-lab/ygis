@@ -190,6 +190,14 @@ export function growBox(points, start = [Infinity, Infinity, -Infinity, -Infinit
 /** 図形（shapefile.js の持ち方）を、折れ線の一覧にする：線はそのまま、面はすべての輪、点は空 */
 export const linesOf = (geometry, shape) => (geometry === 'line' ? shape : geometry === 'polygon' ? shape.flat() : []);
 
+const LEAST_POINTS = { line: 2, polygon: 4 };
+/** 図形から、点の足りない線と輪を除く（何も残らなければ null） */
+export function soundShape(geometry, shape) {
+  const hasEnough = (points) => points.length >= LEAST_POINTS[geometry];
+  const sound = geometry === 'point' ? shape : geometry === 'line' ? shape.filter(hasEnough) : shape.filter(([outer]) => hasEnough(outer)).map((rings) => rings.filter(hasEnough));
+  return sound.length ? sound : null;
+}
+
 /** 図形のすべての点を変換する */
 export function mapPoints(geometry, shape, fn) {
   if (geometry === 'point') return shape.map(fn);

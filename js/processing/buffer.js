@@ -36,7 +36,7 @@ export const buffer = {
     { id: 'name', type: 'name', label: '名前', value: (values) => (values.vector ? `${values.vector.name}_buf${isInner(values) ? 'in' : ''}${values.by === 'same' && values.distance > 0 ? `${values.distance}m` : ''}` : '') },
   ],
   note: ({ vector, isMerged, format }) => (isMerged ? '融合した面には、元の属性は付きません（番号だけが付きます）。' : writtenNote([vector], format)),
-  check: (values, project) => inputProblem([values.vector], project, GROWTH[layerOf(values).geometry]) || (distancesOf(values).some(Boolean) ? '' : '選んだフィールドに、0 より大きい数字が入っていません。'),
+  check: (values, project) => inputProblem([values.vector], project, { growth: GROWTH[layerOf(values).geometry] }) || (distancesOf(values).some(Boolean) ? '' : '選んだフィールドに、0 より大きい数字が入っていません。'),
   async run({ format, name, ...values }, progress) {
     const { vector, isBand, isFlat, isMerged } = values, { layers: [layer], features } = vector, { fields, data, style, geometry } = layer, distances = distancesOf(values), wanted = distances.filter(Boolean).length;
     const { shapes, a, epsg } = await overlay('buffer', [vector], { distances: Float64Array.from(distances), geometry: 'polygon', isMerged, isBand: isBand && isArea(values), isFlat: isFlat && geometry === 'line' }, progress);

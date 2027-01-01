@@ -1,5 +1,5 @@
 /** 属性テーブル（.dbf）の読み書き */
-import { clamp } from '../core/format.js';
+import { clamp, placesOf } from '../core/format.js';
 import { encodeText, fitsSjis, isUtf8 } from './text.js';
 
 const LDID_SJIS = 0x13;             // 見出しに書く、文字コードが Shift_JIS という印
@@ -15,9 +15,9 @@ function trim(bytes, keepStart = false) {
 
 /**
  * .dbf を読む → { fields: [{ name, type, length, decimals }], records: [値の並び（削除された行は null）], encoding }。属性テーブルとして読み取れなければ null
- * 文字コードは中身を調べて決める：UTF-8 として正しければ UTF-8、そうでなければ Shift_JIS（.cpg に別の日本語コードがあればそれ）。
+ * 文字コードは中身を調べて決める：UTF-8 として正しければ UTF-8、そうでなければ Shift_JIS（.cpg に別の日本語コードがあればそれ）。chosen：調べずに使う、選ばれた文字コード
  */
-export function readDbf(buffer, cpg = '') {
+export function readDbf(buffer, cpg = '', chosen = '') {
   if (buffer.byteLength < 33) return null;
   const bytes = new Uint8Array(buffer), view = new DataView(buffer);
   const headerLength = view.getUint16(8, true), recordLength = view.getUint16(10, true);
@@ -36,13 +36,13 @@ export function readDbf(buffer, cpg = '') {
   };
 
   const isAscii = (data) => data.every((byte) => byte < 0x80);
-  let utf8 = raw.every((field) => isUtf8(field.nameBytes));
+  let utf8 = !chosen && raw.every((field) => isUtf8(field.nameBytes));
   const texts = raw.filter((field) => field.type === 'C');
   for (let row = 0; row < count && utf8; row++) utf8 = texts.every((field) => isUtf8(trim(cell(row, field))));
   // 半角の英数字だけなら、どちらの文字コードとも読める。編集で漢字を入れたときに合うよう、.cpg と見出しの印に従う
   const plain = utf8 && raw.every((field) => isAscii(field.nameBytes)) && isAscii(bytes.subarray(headerLength, headerLength + count * recordLength));
   const saysSjis = /932|s-?jis|shift/i.test(cpg) || (!cpg.trim() && bytes[29] === LDID_SJIS);
-  const encoding = utf8 && !(plain && saysSjis) ? 'utf-8' : /euc/i.test(cpg) ? 'euc-jp' : 'shift_jis';
+  const encoding = chosen || (utf8 && !(plain && saysSjis) ? 'utf-8' : /euc/i.test(cpg) ? 'euc-jp' : 'shift_jis');
   const decoder = new TextDecoder(encoding), ascii = new TextDecoder('ascii');
   const toText = (data) => decoder.decode(data).replace(/\ufffd$/, '');      // フィールドの長さで切られた、最後の半端な文字は除く
 
@@ -103,9 +103,6 @@ function formatValue(value, { type, length, decimals }) {
   const text = typeof value === 'number' ? value.toFixed(decimals) : String(value);
   return text.length <= length ? text : typeof value === 'number' ? value.toPrecision(Math.max(1, length - 7)).slice(0, length) : text.slice(0, length);
 }
-
-/** 数の、小数点より下のけた数 */
-const placesOf = (value) => String(value).split('.')[1]?.length ?? 0;
 
 /** 値の並びに合わせて、書き出すフィールドの型と幅を決める。isCut：長すぎて、終わりが切れる文字があるか */
 function plan(field, values, encoding) {

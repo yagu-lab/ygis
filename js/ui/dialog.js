@@ -1,8 +1,9 @@
 /** 小窓の共通部品 */
 import { h } from './dom.js';
+import { makeMovable } from './window-frame.js';
 
 /**
- * 小窓を開く。閉じたとき・Esc は null を返す。look：見た目の種類（'slim' なら、幅の細い小窓）
+ * 小窓を開く（画面の中央に出て、題のドラッグで動かせる）。閉じたとき・Esc は null を返す。look：見た目の種類（'slim' なら、幅の細い小窓）
  * body：中身の部品、または、finish（値を渡すと閉じる関数）を受け取って中身を作る関数。
  * actions = [[ボタンの文字, 返す値を作る関数（undefined を返すと閉じない。ファイルを作るなど、待つ仕事をしてもよい）, 主なボタンか]]
  */
@@ -10,8 +11,8 @@ export function openDialog(title, body, actions, look = '') {
   return new Promise((resolve) => {
     let result = null, busy = false;
     const finish = (value) => { result = value; dialog.close(); };
-    const dialog = h('dialog', { 'aria-label': title, className: look },
-      h('h2', {}, title), h('div.dialog-body', {}, typeof body === 'function' ? body(finish) : body),
+    const heading = h('h2', {}, title), dialog = h('dialog', { 'aria-label': title, className: look }, heading,
+      h('div.dialog-body', {}, typeof body === 'function' ? body(finish) : body),
       h('div.dialog-actions', {}, actions.map(([label, value, primary]) => h(primary ? 'button.primary' : 'button', {
         type: 'button', autofocus: !!primary,
         onclick: async () => {
@@ -31,6 +32,7 @@ export function openDialog(title, body, actions, look = '') {
     });
     dialog.addEventListener('cancel', (ev) => { if (busy) ev.preventDefault(); });      // 仕事の途中では、Esc で閉じない
     dialog.addEventListener('close', () => { dialog.remove(); resolve(result); });
+    makeMovable(dialog, heading);
     document.body.append(dialog);
     dialog.showModal();
   });

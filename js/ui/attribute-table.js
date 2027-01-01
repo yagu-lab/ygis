@@ -3,10 +3,12 @@
  *  画面に見えている行だけを作るので、何万件あっても軽い。編集中のレイヤでは、セルをダブルクリックして書き換えたり、式でまとめて計算したりできる。
  */
 import { evaluator } from '../analysis/evaluate.js';
-import { num } from '../core/format.js';
+import { chosenEncoding, encodingChoices, encodingObstacle, setEncoding } from '../app/layer-encoding.js';
+import { byName, num } from '../core/format.js';
 import { meetsBox } from '../core/geometry.js';
 import { explain, Problem } from '../core/problem.js';
 import { inTurns } from '../core/turns.js';
+import { ENCODINGS } from '../io/text.js';
 import { hasRows } from '../layers/layer-node.js';
 import { isNumeric } from '../layers/vector-layer.js';
 import { option } from './dialog.js';
@@ -25,8 +27,6 @@ const SETTLE_MS = 200;                 // 地図を動かし終えてから、�
 const TOOLS = ['toggleEdit', 'saveEdits', null, 'draw', 'deleteFeatures', 'cutFeatures', 'copyFeatures', 'pasteFeatures', null, 'searchValues', 'selectAll', 'selectInvert', 'clearSelection', 'zoomSelection', null, 'addField', 'removeField', 'layerLabels'];
 const FILTERS = { all: 'すべての地物を表示', chosen: '選択地物のみ表示', view: '地図に見えている地物のみ表示' };
 const SAMPLES = [['小数2けたに丸める', 'round( , 2)'], ['ha にする（÷ 10000）', ' / 10000'], ['条件で分ける', "if( > 0, 'はい', 'いいえ')"], ['空欄を 0 とみなす', 'coalesce( , 0)'], ['文字をつなぐ', " || '-' || "]];
-
-const collator = new Intl.Collator('ja', { numeric: true });
 
 export class AttributeTable {
   #layer = null;
@@ -49,7 +49,10 @@ export class AttributeTable {
     this.filterName = h('span.button-label');
     this.filterButton = opensMenu(h('button.with-icon', { type: 'button' }, icon('filter'), this.filterName, h('span.tool-arrow', {}, '▾')), () => Object.entries(FILTERS)
       .map(([id, label]) => ({ label, checked: id === this.#filter, disabled: id === 'view' && view.is3d, hint: id === 'view' ? '2D のみ' : '', run: () => this.#setFilter(id) })));
-    this.foot = h('div.table-foot', {}, this.filterButton);
+    this.encodingName = h('span.button-label');
+    this.encodingButton = opensMenu(h('button.with-icon', { type: 'button' }, this.encodingName, h('span.tool-arrow', {}, '▾')), () => [{ note: '文字が化けているときに、選び直します' }, ...encodingChoices(this.#layer)
+      .map(([id, label]) => ({ label, checked: id === chosenEncoding(this.#layer), run: () => setEncoding(this.#layer, id, this) }))]);
+    this.foot = h('div.table-foot', {}, this.filterButton, this.encodingButton);
     this.node = h('div.attribute-table', {}, h('div.panel-tools', {}, TOOLS.map((id) => (id ? iconButton(commands, id) : h('span.divider')))), this.#buildCalculator(), this.scroller, this.foot);
 
     this.body.addEventListener('click', (ev) => this.#click(ev));
@@ -107,6 +110,10 @@ export class AttributeTable {
     this.onTitle?.(this.title);
     this.filterName.textContent = FILTERS[this.#filter];
     this.filterButton.setAttribute('aria-pressed', String(this.#filter !== 'all'));
+    const encoding = this.#layer?.data.encoding, obstacle = encoding && encodingObstacle(this.#layer);
+    this.encodingButton.hidden = !encoding;
+    this.encodingName.textContent = `文字コード：${ENCODINGS[encoding]}`;
+    Object.assign(this.encodingButton, { disabled: !!obstacle, title: obstacle || '属性の文字コードを選び直す' });
     const fields = this.#editable ? this.#layer.fields : [], names = fields.map(({ name }) => name).join('\n');
     this.calculator.hidden = !fields.length;
     if (names !== this.shownNames) {
@@ -126,7 +133,7 @@ export class AttributeTable {
     this.#numbers = new Map(layer.features.map((feature, i) => [feature, i + 1]));
     const { column, down } = this.#sort, seen = this.#filter === 'view' ? this.view.viewExtent() : null;
     const test = { all: () => true, chosen: (f) => this.#isMine && this.selection.features.has(f), view: (f) => !!f.shape && (!seen || meetsBox(layer.geometry, f.shape, f.box, seen)) }[this.#filter];
-    const compare = (a, b) => (typeof a === 'number' && typeof b === 'number' ? a - b : collator.compare(showValue(a), showValue(b)));
+    const compare = (a, b) => (typeof a === 'number' && typeof b === 'number' ? a - b : byName(showValue(a), showValue(b)));
     this.#rows = layer.features.filter(test);
     if (column >= 0) {
       this.#rows.sort((p, q) => {                 // 空欄は、いつも最後

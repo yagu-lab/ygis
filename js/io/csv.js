@@ -9,9 +9,8 @@ import { inBox } from '../core/geometry.js';
 import { Problem } from '../core/problem.js';
 import { breather } from '../core/turns.js';
 import { Column, uniqueNames } from './columns.js';
-import { isUtf8 } from './text.js';
+import { ENCODINGS, isUtf8 } from './text.js';
 
-export const ENCODINGS = { 'utf-8': 'UTF-8', shift_jis: 'Shift_JIS', 'utf-16': 'UTF-16' };
 export const DELIMITERS = { ',': 'カンマ', '\t': 'タブ', ';': 'セミコロン' };
 
 const HEAD_BYTES = 262144;             // 見当をつけるときに読む、先頭の部分の長さ

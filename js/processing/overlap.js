@@ -17,9 +17,9 @@ const make = ({ first, second, suffix, isUnion, ...tool }) => ({
     { id: 'name', type: 'name', label: '名前', value: ({ vector }) => (vector ? `${vector.name}_${suffix}` : '') },
   ],
   note: ({ vector, area, format }) => writtenNote([vector, area], format),
-  check: ({ vector, area }, project) => pairProblem([vector, area], project),
+  check: ({ vector, area }, project) => pairProblem([vector, area], project, { isUnion }),
   async run({ vector, area, least, format, name }, progress) {
-    const sources = [vector, area], { layers: [{ geometry, data, style }] } = vector, { dropped, ...made } = await overlay('overlap', sources, { isUnion, least }, progress);
+    const sources = [vector, area], { layers: [{ geometry, data, style }] } = vector, { dropped, ...made } = await overlay('overlap', sources, { isUnion, least }, progress, { isUnion });
     if (!made.shapes.length) throw new Problem(dropped ? 'できた面が、どれも「省く面の大きさ」より小さくなりました。' : '「入力レイヤ1」と「入力レイヤ2」が、重なっていません。');
     const both = made.a.filter((i, k) => i >= 0 && made.b[k] >= 0).length;
     return {

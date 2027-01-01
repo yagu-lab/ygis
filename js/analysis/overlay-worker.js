@@ -6,14 +6,13 @@
 import '../../lib/proj4.js';
 import { serve } from '../core/background.js';
 import { isSameFrame, transformer } from '../core/crs.js';
-import { mapPoints } from '../core/geometry.js';
+import { mapPoints, soundShape } from '../core/geometry.js';
 import { buffersOf, pack, unpack } from '../core/pack.js';
 import { TOUCH } from '../core/topology.js';
 import { Figure, Overlay } from './overlay.js';
 import { Finder, gapBetween, isNear, RELATIONS } from './relations.js';
 
 const REPORT_MS = 100;                 // 進み具合を伝える間隔
-const LEAST_POINTS = { line: 2, polygon: 4 };
 
 serve(({ task, inputs, epsg, out, ...order }, tools) => {
   let told = 0;
@@ -25,11 +24,10 @@ serve(({ task, inputs, epsg, out, ...order }, tools) => {
 
 /** 入力の図形 → Figure の一覧（図形のないものと、点の足りない線・輪は除く） */
 function figuresOf({ epsg: from, ...packed }, epsg, out) {
-  const { geometry } = packed, convert = transformer(from, epsg), isMoved = !isSameFrame(from, epsg), least = LEAST_POINTS[geometry], hasEnough = (points) => points.length >= least;
-  const cleaned = (shape) => (geometry === 'point' ? shape : geometry === 'line' ? shape.filter(hasEnough) : shape.filter(([outer]) => hasEnough(outer)).map((rings) => rings.filter(hasEnough)));
+  const { geometry } = packed, convert = transformer(from, epsg), isMoved = !isSameFrame(from, epsg);
   return unpack(packed).flatMap((given, index) => {
-    const shape = given && cleaned(given);
-    return shape?.length ? [new Figure(geometry, isMoved ? mapPoints(geometry, shape, convert) : shape, isSameFrame(from, out) ? shape : null, index)] : [];
+    const shape = given && soundShape(geometry, given);
+    return shape ? [new Figure(geometry, isMoved ? mapPoints(geometry, shape, convert) : shape, isSameFrame(from, out) ? shape : null, index)] : [];
   });
 }
 
@@ -109,8 +107,14 @@ const TASKS = {
       report('位置を比べています', i / figures.length);
       const isOther = ({ index }) => twins?.[figure.index] !== index;
       if (relation === 'nearest') {
-        const found = finder.nearest(figure.box, reach + TOUCH, (other, best) => (isOther(other) ? gapBetween(figure.parts, other.parts, best) : best));
-        if (found) add(figure, found.feature, found.gap);
+        const gapTo = (other, limit) => (isOther(other) ? gapBetween(figure.parts, other.parts, limit) : limit), found = finder.nearest(figure.box, reach + TOUCH, gapTo);
+        if (!found) return;
+        let { feature: first, gap } = found;
+        finder.some(figure.box, found.gap, (other) => {          // 同じ距離のものがいくつもあれば、並びが先のもの
+          const limit = found.gap + TOUCH, own = other.index < first.index ? gapTo(other, limit) : limit;
+          if (own < limit) [first, gap] = [other, own];
+        });
+        add(figure, first, gap);
         return;
       }
       const met = [], { test } = RELATIONS[relation];

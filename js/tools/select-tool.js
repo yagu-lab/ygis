@@ -2,7 +2,7 @@
 import { featuresAt, featuresIn } from '../map/find-features.js';
 import { RubberBand } from './rubber-band.js';
 
-const BOX = { cursor: 'crosshair', least: 5 };           // 囲んだとみなす、四角の大きさ px
+const LEAST = 5;                                          // 囲んだとみなす、四角の大きさ px
 const STEP = 2;                                           // 「拡大」「縮小」のクリック1回の倍率
 
 /** 選んでいる地物を、すべて外す → 外すものがあったか */
@@ -25,7 +25,7 @@ export class PanTool {
 
 /** 地物を選択：クリックで1つ、ドラッグで囲んでまとめて選ぶ（2D のとき）。囲んで選ぶのは、レイヤパネルで選んでいるレイヤ */
 export class SelectTool {
-  cursor = BOX.cursor;
+  cursor = 'default';
 
   /** context = { project, view, selection, editor } */
   constructor(context) { Object.assign(this, context, { band: new RubberBand(context.view) }); }
@@ -48,7 +48,7 @@ export class SelectTool {
   drag(at) { this.band.move(at); }
 
   drop(done, ev) {
-    const box = this.band.end(done && BOX.least);
+    const box = this.band.end(done && LEAST);
     if (!box) return;
     const { project, selection } = this, layer = this.editor.layer ?? (project.selected?.type === 'vector' ? project.selected : project.layers.find((l) => l.type === 'vector' && l.shown));
     if (!layer) return;
@@ -85,7 +85,7 @@ export class ZoomTool {
   drag(at) { this.band.move(at); }
 
   drop(done) {
-    const { view } = this, box = this.band.end(done && BOX.least);
+    const { view } = this, box = this.band.end(done && LEAST);
     if (!box) return;
     if (!this.out) { view.zoomTo(box, { least: 1 }); return; }
     const [west, south, east, north] = view.viewExtent(), e = (box[0] + box[2]) / 2, n = (box[1] + box[3]) / 2;
