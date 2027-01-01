@@ -33,7 +33,7 @@ export const searchField = (label, input, ...notes) => h('div.field', {}, h('div
 /**
  * 検索の小窓を開く
  * title：題、key：窓の位置と大きさを覚えておく名前、size：初めの [幅, 高さ]、nodes：条件の欄、
- * read()：いまの条件 → { layer：選ぶレイヤ, start：条件に合うかを調べる関数 (地物, 番号（1から）) → true・false を作る関数。条件がそろっていなければ null を、正しくなければ、理由を書いたエラーを返す }
+ * read()：いまの条件 → { layer：入力レイヤ（この中から地物を選ぶ）, start：条件に合うかを調べる関数 (地物, 番号（1から）) → true・false を作る関数。条件がそろっていなければ null を、正しくなければ、理由を書いたエラーを返す }
  * → 条件が変わったことを知らせる関数（欄の 'input' は、知らせなくてよい）
  */
 export function openSearch({ title, key, size, nodes, read }, { project, selection, commands }) {

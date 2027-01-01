@@ -9,7 +9,7 @@ import { notify } from '../ui/messages.js';
 export async function exportRaster(layer, { view, loader, begin }) {
   const whole = gridOf(layer), part = view.is3d ? null : clipGrid(whole, view.viewExtent()), options = await askRasterExport(layer, !!part);
   if (!options) return;
-  const isPart = options.area === 'view', target = await chooseTarget(`${layer.name}${isPart ? '_切り出し' : layer.grid.step > 1 ? '_全体' : ''}`,           // 元ファイルから読みながら書くときは、同じ名前を勧めない
+  const isPart = options.area === 'view', target = await chooseTarget(`${layer.name}${isPart ? '_part' : layer.grid.step > 1 ? '_full' : ''}`,           // 元ファイルから読みながら書くときは、同じ名前を勧めない
      'GeoTIFF', '.tif');
   if (!target) return;
   await begin('エクスポートできませんでした', saving(target, async (progress) => {
@@ -17,7 +17,7 @@ export async function exportRaster(layer, { view, loader, begin }) {
     if (tooLarge) throw new Problem(tooLarge);
     const { file } = await makeRaster('warp', [layer], layer.epsg, { out, isSmooth: false }, progress);
     await writeTarget(target, file);
+    if (options.addLayer) await loader.open([{ file: target.handle ? await target.handle.getFile() : new File([file], target.name), handle: target.handle }], { quiet: true, kind: layer.kind });
     notify('success', 'エクスポートしました', `${savedName(target)}　${madeText(file, out)}`);
-    if (options.addLayer) await loader.open([{ file: target.handle ? await target.handle.getFile() : new File([file], target.name), handle: target.handle }], { kind: layer.kind });
   }));
 }

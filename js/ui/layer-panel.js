@@ -13,7 +13,7 @@ import { iconButton } from './toolbar.js';
 
 const DRAG_TYPE = 'application/x-ygis-layer';
 /** レイヤの印：ラスタは、種類によらず同じます目の絵。点・線・面は、図形の名前のアイコンを、そのまま使う */
-const LAYER_ICONS = { dem: 'raster', photo: 'raster', tile: 'globe', flow: 'flow', missing: 'warning', group: 'folder' };
+const LAYER_ICONS = { dem: 'raster', photo: 'raster', table: 'table', tile: 'globe', flow: 'flow', missing: 'warning', group: 'folder' };
 const EDGE = 0.28;                     // グループの行の上下、この割合に落としたら外側（真ん中なら中）に入れる
 
 /** layerMenu() → 選択中のものの、右クリックのメニュー、visibilityMenu：「表示の管理」の一覧 → パネルに入れる部品の一覧 */
@@ -81,12 +81,13 @@ export function buildLayerPanel({ project, commands, editor, layerMenu, visibili
       onclick: () => { item.expanded = !item.expanded; sync(); },
     }, icon('chevron')) : h('span.twisty');
     const check = h('input', { type: 'checkbox', title: '表示・非表示', onchange: () => project.setDisplay(project.picked.includes(item) ? project.picked : item, { visible: check.checked }) });
+    if (item.type === 'table') check.style.visibility = 'hidden';          // 表は、地図に出ない
     const act = (id, name) => h('button.icon-button', {
       type: 'button', title: commands.get(id).label,
       onclick: () => { project.select(item); commands.run(id); },
     }, icon(name));
     const mark = h('span.layer-mark', {}, icon(LAYER_ICONS[item.type] ?? item.geometry)), state = h('span.layer-state');
-    const zoom = ['tile', 'flow'].includes(item.type) ? null : item.type === 'missing' ? act('repairLayer', 'repair') : act('zoomLayer', 'zoomLayer');
+    const zoom = ['tile', 'flow'].includes(item.type) ? null : item.type === 'missing' ? act('repairLayer', 'repair') : item.type === 'table' ? act('openTable', 'table') : act('zoomLayer', 'zoomLayer');
     const guess = h('button.crs-guess', { type: 'button', title: 'YGIS が仮に決めた座標系です（クリックで選び直し）', onclick: () => { project.select(item); commands.run('layerCrs'); } }, '?');
     const name = h('span.layer-name'), title = h('div.layer-title', { draggable: true }, toggle, check, mark, name, guess, state, zoom);
     const node = h('li.layer', { role: 'treeitem' }, title, legend);
@@ -117,7 +118,7 @@ export function buildLayerPanel({ project, commands, editor, layerMenu, visibili
     title.addEventListener('dblclick', (ev) => {
       if (ev.target.closest('button, input')) return;
       if (isGroup) toggle.click();
-      else commands.run(item.type === 'missing' ? 'repairLayer' : 'layerProperties');
+      else commands.run({ missing: 'repairLayer', table: 'openTable' }[item.type] ?? 'layerProperties');
     });
     onContextMenu(title, () => { keepOrSelect(item); return layerMenu(); });
 

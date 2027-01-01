@@ -1,9 +1,45 @@
 /**
- * となり合うラスタのつなぎ目などの、細い隙間（値のないセル）を、まわりの値から補う計算。
+ * となり合うラスタのつなぎ目などの、細い隙間（値のないセル）を、調べる計算と、まわりの値から補う計算。
  *  補う値は、GDAL の「Fill NoData」（逆距離加重）と同じ：左上・左下・右上・右下の4方向で、それぞれ一番近い値を探し、近いほど重く平均する。
  *  補うのは、両側に値のある所だけ。図郭の外側や、広い水面の縁へは広がらない。もとからある値は、書き換えない。
  */
 import { NODATA_LIMIT } from '../io/dem-format.js';
+
+/**
+ * 幅 w の表の隙間を、上の行から順に調べるもの → { add(行の値の並び), end() }。
+ * 値のないセルごとに、横か縦で、両側に値のある隙間の幅（狭い方）を、found(列, 行, 幅) で知らせる。widest（254 まで）セルより広い隙間は、数えない
+ */
+export function gapFinder(w, widest, found) {
+  const tall = widest + 1, across = new Uint8Array(w * tall), last = new Int32Array(w).fill(-1);         // across：近くの行の、横の隙間の幅（なければ 0）、last：列ごとの、最後に値のあった行（なければ -1）
+  let j = 0;
+  /** 縦の隙間の一部にならないまま、離れた行の、横の隙間を知らせる */
+  const flush = (row) => {
+    const line = row % tall * w;
+    for (let i = 0, k = line; i < w; i++, k++) if (across[k]) { found(i, row, across[k]); across[k] = 0; }
+  };
+  return {
+    add(rows) {
+      for (let at = 0; at < rows.length; at += w, j++) {
+        if (j >= tall) flush(j - tall);
+        for (let i = 0, line = j % tall * w, before = -1; i < w; i++) {
+          if (!(rows[at + i] >= NODATA_LIMIT)) continue;
+          const wide = i - before - 1, high = j - last[i] - 1;
+          if (wide && before >= 0 && wide <= widest) across.fill(wide, line + before + 1, line + i);
+          if (high && last[i] >= 0 && high <= widest) {
+            for (let row = last[i] + 1; row < j; row++) {
+              const k = row % tall * w + i;
+              found(i, row, Math.min(high, across[k] || high));
+              across[k] = 0;
+            }
+          }
+          before = i;
+          last[i] = j;
+        }
+      }
+    },
+    end() { for (let row = Math.max(0, j - tall); row < j; row++) flush(row); },
+  };
+}
 
 /**
  * 表 z（幅 w。rows 行）の from〜to の行の隙間を補う → { rows：その行の値の並び（新しい表）, filled：補ったセルの数 }

@@ -41,12 +41,10 @@ function build(data) {
   return { files, cut, encoding };
 }
 
-/** 値の一部が失われたことを知らせる。cut：終わりを切った文字のあるフィールドの名前（io/dbf.js の writeDbf）。フィールド名が短くなるのは、シェイプファイルではいつものことなので、知らせない */
-export function tellLoss(cut, encoding) {
-  if (cut.length) notify('warning', '長い文字の終わりを切りました', `シェイプファイルに入る文字は、漢字で約 ${Math.floor(TEXT_BYTES / (encoding === 'utf-8' ? 3 : 2))} 文字までです：${cut.join('、')}`);
-}
+/** 値の一部が失われたことの説明（失われていなければ空）。cut：終わりを切った文字のあるフィールドの名前（io/dbf.js の writeDbf） */
+export const lossNote = (cut, encoding) => (cut.length ? `長い文字の終わりを切りました。シェイプファイルに入る文字は、漢字で約 ${Math.floor(TEXT_BYTES / (encoding === 'utf-8' ? 3 : 2))} 文字までです：${cut.join('、')}` : '');
 
-/** 元のファイルに上書きする → 新しい source（やめたら null） */
+/** 元のファイルに上書きする → { source（新しい参照）, loss（失われたものの説明） }（やめたら null） */
 async function overwrite(data) {
   const { source } = data, handles = source.files.filter((f) => f.handle);
   // 登録済みのフォルダの中のファイルなら、ファイルごとではなく、入っているフォルダへの書き込みを1度だけ尋ねる
@@ -62,7 +60,7 @@ async function overwrite(data) {
   if (current.some((file, i) => file.lastModified !== handles[i].lastModified && !ours.has(stamp(file)))
     && !await askOverwrite('YGIS で開いたあとに、ほかのソフトで変更されています。上書きすると、その変更は消えます。')) return null;
 
-  const { files } = build(data), written = ['shp', 'shx', 'dbf'];         // 座標系（.prj）と文字コード（.cpg）は変わらないので、触らない
+  const { files, cut, encoding } = build(data), written = ['shp', 'shx', 'dbf'];         // 座標系（.prj）と文字コード（.cpg）は変わらないので、触らない
   if (source.entry) {
     const [archive] = handles, base = baseName(source.entry);
     const kept = await Promise.all((await unzip(current[0])).map(async (file) => ({ name: file.path, file })));
@@ -75,10 +73,10 @@ async function overwrite(data) {
     for (const { handle, name } of handles) if (STALE.includes(extension(name))) await handle.remove?.().catch(() => null);
   }
   const left = source.files.filter((f) => !STALE.includes(extension(f.name)));
-  return { ...source, files: await Promise.all(left.map(async (f) => {
+  return { loss: lossNote(cut, encoding), source: { ...source, files: await Promise.all(left.map(async (f) => {
     const file = f.handle && await f.handle.getFile();
     return file ? { ...f, size: file.size, lastModified: file.lastModified } : f;
-  })) };
+  })) } };
 }
 
 /**
@@ -97,7 +95,7 @@ export async function mayWrite(folder, names, layers) {
 export const mainFiles = (name) => [`${name}.shp`, `${name}.dbf`];
 
 /**
- * 新しい一式として書き出す → 新しい source（やめたら null）。folder：保存先のフォルダ（フォルダを選べないブラウザでは null。1つの ZIP にまとめて、ダウンロードにする）
+ * 新しい一式として書き出す → { source（新しい参照）, loss（失われたものの説明） }（やめたら null）。folder：保存先のフォルダ（フォルダを選べないブラウザでは null。1つの ZIP にまとめて、ダウンロードにする）
  * openLayers：いま開いているレイヤ
  */
 async function writeNew(data, folder, title, openLayers) {
@@ -108,9 +106,8 @@ async function writeNew(data, folder, title, openLayers) {
   }
   const { files, cut, encoding } = build(data);
   const source = folder ? sourceOf(await writeFolder(folder, name, files)) : sourceOf(await download(name, files), { entry: `${name}.shp` });
-  tellLoss(cut, encoding);
   Object.assign(data, { extra: '', mixed: false, damage: '', encoding });
-  return source;
+  return { source, loss: lossNote(cut, encoding) };
 }
 
 /** 書き終えたファイルを、そのデータの元のファイルにする（次の「レイヤ保存」では、何も尋ねずに上書きする） */
@@ -127,8 +124,9 @@ function settle(data, source) {
 export async function createShapefile({ folder, name, geometry, fields, epsg, encoding }, openLayers) {
   const data = new FeatureSet({ geometry, fields, features: [], encoding }, epsg);
   try {
-    const source = await writeNew(data, folder, name, openLayers);
-    if (!source) return null;
+    const written = await writeNew(data, folder, name, openLayers);
+    if (!written) return null;
+    const { source } = written;
     settle(data, source);
     notify('success', 'シェイプファイルを作りました', folder ? `${name}.shp（フォルダ「${folder.name}」）` : savedName(source.files[0]));
     return { layer: new VectorLayer(baseName(source.entry ?? source.files[0].name), data) };
@@ -146,10 +144,11 @@ export async function saveLayer(layer, openLayers) {
     const folder = way === 'folder' ? await chooseFolder() : null;
     if (way === 'folder' && !folder) return false;
     if (way !== 'overwrite' && !isPlane(data.epsg) && data.epsg !== 4326) data.adoptMapCrs();
-    const source = way === 'overwrite' ? await overwrite(data) : await writeNew(data, folder, layer.name, openLayers);
-    if (!source) return false;
+    const written = way === 'overwrite' ? await overwrite(data) : await writeNew(data, folder, layer.name, openLayers);
+    if (!written) return false;
+    const { source, loss } = written;
     settle(data, source);
-    notify('success', 'レイヤを保存しました', `${savedName(source.files[0])}　${layer.features.length} 件`);
+    notify(loss ? 'warning' : 'success', 'レイヤを保存しました', [`${savedName(source.files[0])}　${layer.features.length} 件`, loss]);
     return true;
   } catch (error) {
     notify('error', 'レイヤを保存できませんでした', explain(error));

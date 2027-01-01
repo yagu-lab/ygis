@@ -35,7 +35,7 @@ export class Digitizing {
         if (punched) return { feature, shape: feature.shape.flatMap((each) => (each === polygon ? punched.rest : [each])), hole: punched.hole };
       }
     }
-    notify('warning', 'リングを作れません', '1つのポリゴンの内側に、もとの穴に掛からないように描いてください。');
+    notify('warning', 'リングを作れません', '1つのポリゴンの内側に、元の穴に掛からないように描いてください。');
     return null;
   }
 

@@ -28,7 +28,7 @@ export function registerLayerCommands(app) {
     else notify('info', '色を合わせられませんでした', '画面の中に、このレイヤの値がありません。');
   } });
 
-  commands.register('openTable', { label: '属性テーブルを開く', short: '属性テーブル', icon: 'table', key: 'F6', enabled: selected('vector'), run: () => {
+  commands.register('openTable', { label: '属性テーブルを開く', short: '属性テーブル', icon: 'table', key: 'F6', enabled: selected('vector', 'table'), run: () => {
     app.table.show(project.selected);
     app.docks.show('table');
   } });

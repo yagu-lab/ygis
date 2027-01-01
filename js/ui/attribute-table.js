@@ -7,6 +7,7 @@ import { num } from '../core/format.js';
 import { meetsBox } from '../core/geometry.js';
 import { explain, Problem } from '../core/problem.js';
 import { inTurns } from '../core/turns.js';
+import { hasRows } from '../layers/layer-node.js';
 import { isNumeric } from '../layers/vector-layer.js';
 import { option } from './dialog.js';
 import { h } from './dom.js';
@@ -62,7 +63,7 @@ export class AttributeTable {
     });
     project.on('data', (data) => { if (data === this.#layer?.data) this.#arrange(); });
     project.on('layers', () => { if (this.#layer && !project.layers.includes(this.#layer)) this.show(null); else this.#showState(); });
-    project.on('selection', () => { if (this.node.isConnected && project.selected?.type === 'vector') this.show(project.selected); });
+    project.on('selection', () => { if (this.node.isConnected && hasRows(project.selected)) this.show(project.selected); });
     editor.on('change', () => { this.#showState(); this.#paint(); });
     view.on('mode', () => { if (view.is3d && this.#filter === 'view') this.#setFilter('all'); });
     view.on('view', () => {
@@ -233,7 +234,8 @@ export class AttributeTable {
   #edit(at) {
     if (!at) return;
     if (!this.#editable) {
-      notify('info', '編集モードではありません', '「編集モード切替」を押してから、書き換えてください。');
+      if (this.#layer.type === 'table') notify('info', '表のレイヤは、書き換えられません', '元のファイルを直してから、開き直してください。');
+      else notify('info', '編集モードではありません', '「編集モード切替」を押してから、書き換えてください。');
       return;
     }
     this.#finishEdit(true);
@@ -317,8 +319,7 @@ export class AttributeTable {
         return;
       }
       const count = this.editor.setValues(targets, column, values);
-      notify('success', `${field.name} を更新しました`, `${num(targets.length)} 件中 ${num(count)} 件の値が変わりました。`);
-      if (unfit) notify('warning', 'フィールドの型に合わない値がありました', `${num(unfit)} 件を、空欄にしました。`);
+      notify(unfit ? 'warning' : 'success', `${field.name} を更新しました`, [`${num(targets.length)} 件中 ${num(count)} 件の値が変わりました。`, unfit > 0 && `フィールドの型に合わない ${num(unfit)} 件は、空欄にしました。`]);
     });
   }
 }

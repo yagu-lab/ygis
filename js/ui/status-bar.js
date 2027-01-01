@@ -52,14 +52,14 @@ export function buildStatusBar(project, view) {
   };
 
   const showMode = () => {
-    $('stHint').classList.toggle('is-tool', !paper && !!hint && !!project.layers.length);
+    $('stHint').classList.toggle('is-tool', !paper && !!hint && !!project.epsg);
     if (paper) {
       $('stMode').textContent = paper.name;
       $('stHint').textContent = paper.hint;
       return;
     }
     $('stMode').textContent = view.is3d ? `3D 立体　高さ×${num(view.exaggeration, 1)}` : '2D 平面図';
-    $('stHint').textContent = !project.layers.length ? '' : hint + HINTS[boxing && !view.is3d ? 'boxing' : view.mode];
+    $('stHint').textContent = !project.epsg ? '' : hint + HINTS[boxing && !view.is3d ? 'boxing' : view.mode];
   };
 
   const showCrs = () => {
@@ -96,8 +96,7 @@ export function buildStatusBar(project, view) {
   view.on('view', showView);
   view.on('mode', showMode);
   view.on('exaggeration', showMode);
-  project.on('crs', () => { showCrs(); showView(); });
-  project.on('layers', showMode);
+  project.on('crs', () => { showCrs(); showView(); showMode(); });
   project.on('style', showCursor);
   project.on('ground', showGround);
   showCrs();

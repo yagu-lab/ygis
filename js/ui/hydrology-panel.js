@@ -2,7 +2,7 @@
 import { BASIN_NOTES, LINK_NOTES } from '../processing/hydrology.js';
 import { option } from './dialog.js';
 import { h } from './dom.js';
-import { runAll } from './form-parts.js';
+import { runAll, valuesButton } from './form-parts.js';
 import { info } from './info.js';
 import { mainButton } from './toolbar.js';
 
@@ -31,14 +31,13 @@ export function buildHydrologyPanel({ project, selection, commands, hydrology })
   const { settings, range } = hydrology, updates = [], layerOf = (uid) => project.layers.find((layer) => layer.uid === uid) ?? null;
   /** 数の欄と、そのうしろの単位。空にできる欄（canClear）では、空は「決めていない」（null） */
   const numberInput = (key, name, unit, { min, max, step, usual = null }, canClear = false) => {
-    const list = usual && `hydrology-${key}`;
-    const input = h('input', { type: 'number', min: 0, max, step, list, 'aria-label': name, onchange: () => {
+    const input = h('input', { type: 'number', min: 0, max, step, 'aria-label': name, onchange: () => {
       const { value, valueAsNumber: number } = input;
       if (value ? number >= min && number <= max : canClear && !input.validity.badInput) hydrology.set({ [key]: value ? number : null }); else sync();
     } });
     const sync = () => { input.value = settings[key] ?? ''; };
     updates.push(sync);
-    return h('span.measure', {}, input, usual && h('datalist', { id: list }, usual.map((value) => option(value, ''))), unit);
+    return h('span.measure', {}, input, usual && valuesButton(input, name, usual.map((value) => [value, `${value} ha`]), 'change'), unit);
   };
   /** チェックの行。read() → 付いているか、write(付けたか) */
   const checkRow = (text, read, write) => {
@@ -50,7 +49,7 @@ export function buildHydrologyPanel({ project, selection, commands, hydrology })
   const buttonRow = (id) => h('div.buttons', {}, mainButton(commands, id));
 
   // もとの DEM と、解析範囲
-  const dem = chooser('入力 DEM', (key) => hydrology.choose(key)), scale = chooser('計算の細かさ', (value) => hydrology.refine(+value)), empty = h('p.small', {}, 'DEM がありません。標高の GeoTIFF（.tif）を読み込んでください。');
+  const dem = chooser('入力レイヤ（DEM）', (key) => hydrology.choose(key)), scale = chooser('計算の細かさ', (value) => hydrology.refine(+value)), empty = h('p.small', {}, 'DEM がありません。標高の GeoTIFF（.tif）を読み込んでください。');
   const scaleRow = h('div.named-select', {}, h('span.with-info', {}, '細かさ', info('計算の細かさ', '粗くすると、計算が速くなり、作業道のわだちのような細かい凸凹の影響も減ります。')), scale.node);
   const area = chooser('解析範囲', (uid) => range.choose(layerOf(uid))), trouble = h('p.problem', { role: 'alert' });
   const picked = checkRow('', () => !!range.spec?.picks, (isOn) => range.pick(isOn));
@@ -61,7 +60,7 @@ export function buildHydrologyPanel({ project, selection, commands, hydrology })
     '先に「地物を選択」で面を選んでおくと、「選択した地物だけ」にもできます。')), area.node);
 
   // 集水域：地図のクリックと、点のレイヤからの一括
-  const points = chooser('点のレイヤ', (uid) => hydrology.choosePoints(layerOf(uid)));
+  const points = chooser('入力レイヤ（点）', (uid) => hydrology.choosePoints(layerOf(uid)));
   const discharge = h('div.pair-row', {}, h('label.amount', {}, '雨の強さ', numberInput('rain', '雨の強さ（mm/h）', 'mm/h', RAIN, true)), h('label.amount', {}, '流出係数', numberInput('runoff', '流出係数', '', RUNOFF, true)));
   updates.push(() => { discharge.hidden = !settings.discharge; });
 
@@ -79,7 +78,7 @@ export function buildHydrologyPanel({ project, selection, commands, hydrology })
       h('div.with-info', {}, settingRow('discharge', '最大流量の目安を加える'), info('最大流量の目安（合理式）', '大雨のときに、一番多く流れる量（最大流量・ピーク流量）の目安です。平均流量ではありません。',
         '最大流量（m³/s）＝ 流出係数 × 雨の強さ（mm/h）× 集水面積（ha）÷ 360', '流出係数の目安：林地 0.6〜0.7、草地 0.7〜0.8、裸地・舗装 0.8〜0.9（一般的な値）。設計には、使う基準の値を入れてください。')),
       discharge, buttonRow('basinTool'),
-      h('div.named-select', {}, h('span.with-info', {}, '点のレイヤ', info('点のレイヤから一括で作成', '用意しておいた点のレイヤ（調査点・構造物の計画点など）の、すべての点の集水域を、まとめて作ります。点の属性は、そのまま引き継ぎます。')), points.node), buttonRow('makeBasins')),
+      h('div.named-select', {}, h('span.with-info', {}, '入力レイヤ（点）', info('入力レイヤ（点）', '用意しておいた点のレイヤ（調査点・構造物の計画点など）の、すべての点の集水域を、まとめて作ります。点の属性は、そのまま引き継ぎます。')), points.node), buttonRow('makeBasins')),
     h('fieldset', {}, h('legend', {}, '水の流れ', info('水の流れ', '雨水が流れ下る様子を、粒の動きで見せるレイヤです。印刷には出ません。', '粒の数・速さ・色は、レイヤを選んで、「プロパティ」パネルで変えられます。')), buttonRow('addFlow')));
 
   updates.push(() => {
@@ -99,7 +98,7 @@ export function buildHydrologyPanel({ project, selection, commands, hydrology })
     points.show(pointLayers.length ? pointLayers.map(({ uid, name }) => [uid, name]) : [['', 'なし']], hydrology.points?.uid ?? '');
     points.node.disabled = !pointLayers.length;
   });
-  const node = h('div.property-body.hydrology', {}, empty, h('label.named-select', {}, '入力 DEM', dem.node), areaRow, picked, outside, trouble, scaleRow, parts), sync = runAll(updates);
+  const node = h('div.property-body.hydrology', {}, empty, h('label.named-select', {}, '入力レイヤ（DEM）', dem.node), areaRow, picked, outside, trouble, scaleRow, parts), sync = runAll(updates);
   hydrology.on('change', sync);
   selection.on('change', sync);
   for (const type of ['selection', 'style']) project.on(type, sync);

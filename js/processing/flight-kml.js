@@ -22,13 +22,13 @@ export const flightKml = {
   id: 'flightKml', menu: 'vector', group: 'ベクタ変換', label: 'ドローン飛行範囲 KML 変換', icon: 'convert', words: 'DJI Pilot 2 WGS84 EPSG:4326 シェイプファイル',
   hint: '面の外周を、DJI Pilot 2 などで読み込める KML（WGS84）に書き出します', isExport: true,
   parameters: [
-    { id: 'area', type: 'source', label: '飛行範囲', items: polygonItems, file: 'areas' },
+    { id: 'area', type: 'source', label: '入力レイヤ（飛行範囲）', items: polygonItems, file: 'areas' },
     { id: 'epsg', type: 'crs', label: '座標系', of: 'area', geographic: true },
     { id: 'split', type: 'choice', label: '書き出し方', value: false, options: () => [[false, '1つの KML にまとめる'], [true, 'ポリゴンごとに、1つずつ KML を作る']], shown: isMany,
       info: ['書き出し方', '範囲ごとに別の飛行ルートを作るときは、「ポリゴンごとに、1つずつ」が便利です。選んだフォルダに、まとめて書き出します。'] },
     { id: 'field', type: 'choice', label: 'ポリゴンの名前', value: BY_NUMBER, forgets: true, options: ({ area }) => [[BY_NUMBER, '番号（_1、_2 …）'], ...(area?.layers.length === 1 ? area.layers[0].fields.map(({ name }) => [name, `フィールド「${name}」`]) : [])], shown: isMany,
       info: ['ポリゴンの名前', 'KML の中の名前になります。1つずつ作るときは、ファイル名のうしろにも付きます。'] },
-    { id: 'name', type: 'name', label: 'ファイル名', value: ({ area }) => (area ? `${area.name}_WGS84` : '') },
+    { id: 'name', type: 'name', label: 'ファイル名', value: ({ area }) => (area ? `${area.name}_wgs84` : '') },
   ],
   note({ area, epsg }) {
     const { areas, holes } = outlinesOf(area.features, epsg, epsg), hectares = areas.reduce((sum, { ring }) => sum + Math.abs(signedArea(ring)), 0) / 1e4, corners = areas.reduce((sum, { ring }) => sum + ring.length - 1, 0);

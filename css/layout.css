@@ -70,9 +70,8 @@ header { background: var(--chrome); border-bottom: 1px solid var(--line); }
 .message > .icon { width: 20px; height: 20px; }
 .message > .icon-button { align-self: start; margin-top: -3px; }
 .message-body { display: grid; gap: 4px; overflow-wrap: anywhere; -webkit-user-select: text; user-select: text; }
-.message-actions { display: flex; flex-wrap: wrap; gap: 6px 8px; margin-top: 5px; }
+.message-actions { display: flex; -webkit-user-select: none; user-select: none; flex-wrap: wrap; gap: 6px 8px; margin-top: 5px; }
 .message-actions button { padding: 5px 12px; }
-.close-all { font-size: var(--small); box-shadow: var(--shadow); pointer-events: auto; }
 .message.info { border-color: #3d7fb5; }
 .message.success { border-color: var(--accent); }
 .message.warning { border-color: var(--highlight); }
@@ -80,8 +79,11 @@ header { background: var(--chrome); border-bottom: 1px solid var(--line); }
 
 /* はじめの画面：サンプルデータを開くボタンだけを、地図の真ん中に浮かべる */
 #welcome { position: absolute; top: 50%; left: 50%; width: max-content; max-width: calc(100% - 24px); transform: translate(-50%, -50%); }
-#welcome button { padding: 13px 24px; border-color: #d3d7da; border-radius: 10px; background: #f3f4f5; box-shadow: 0 2px 12px rgb(20 30 40 / .1); color: #36435a; font-size: var(--large); transition: background-color .15s, border-color .15s; }
-#welcome button:hover { background: #e6e9eb; border-color: #bcc2c7; }
+#welcomeSample { padding: 13px 30px; border-color: #d3d7da; border-radius: 10px; background: #f3f4f5; box-shadow: 0 2px 12px rgb(20 30 40 / .1); color: #36435a; font-size: var(--large); transition: background-color .15s, border-color .15s; }
+#welcomeSample:hover { background: #e6e9eb; border-color: #bcc2c7; }
+#welcomeClose { position: absolute; top: 5px; right: 5px; display: grid; place-items: center; width: 17px; height: 17px; padding: 0; border: 0; border-radius: 50%; background: #d9dde0; color: #4d565e; }
+#welcomeClose:hover { background: #7b858d; color: #fff; }
+#welcomeClose .icon { width: 11px; height: 11px; }
 .loading #welcome { visibility: hidden; }
 #fatal { position: absolute; z-index: 10; top: 50%; left: 50%; width: min(470px, calc(100% - 24px)); padding: 26px 28px; transform: translate(-50%, -50%); border: 2px solid var(--danger); border-radius: 12px; background: var(--panel); text-align: center; }
 #fatal h2 { margin-bottom: 8px; font-size: var(--large); }
@@ -112,7 +114,7 @@ header { background: var(--chrome); border-bottom: 1px solid var(--line); }
 .map-card .info.grid td, .map-card .info.grid tr:last-child { font-weight: bold; }
 
 #scaleBar { position: absolute; left: 24px; bottom: 12px; display: grid; justify-items: center; font-size: var(--small); pointer-events: none; }
-#scaleBarLine { height: 7px; border: 2px solid var(--ink); border-top: 0; box-shadow: 0 0 0 1px rgb(255 255 255 / .7); }
+#scaleBarLine { height: 7px; border: 2px solid var(--ink); border-top: 0; box-shadow: 0 0 0 1px rgb(255 255 255 / .7); clip-path: inset(0 -1px -1px); }      /* 白い縁取りは、線のある左・下・右だけ（上辺は、何も描かない） */
 /* 地図の上の文字の、白い縁取り（どんな写真や色の上でも読めるように、まわり8方向へ重ねる） */
 #scaleBar, #credit { text-shadow: 0 0 2px #fff, 1px 0 1px #fff, -1px 0 1px #fff, 0 1px 1px #fff, 0 -1px 1px #fff, 1px 1px 1px #fff, -1px 1px 1px #fff, 1px -1px 1px #fff, -1px -1px 1px #fff; }
 #credit { position: absolute; right: 10px; bottom: 6px; display: flex; max-width: max(140px, calc(100% - 200px)); font-size: var(--small); line-height: 1.45; pointer-events: none; }

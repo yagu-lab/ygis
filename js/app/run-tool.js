@@ -2,15 +2,17 @@
 import { download } from '../io/export-layer.js';
 import { folders } from '../io/folders.js';
 import { baseName } from '../io/open-files.js';
-import { canChooseFolder, chooseFolder, chooseTarget, savedName, safeName, saving, writeFolder, writeTarget } from '../io/save-file.js';
+import { chooseTarget, savedName, safeName, saving, writeFolder, writeTarget } from '../io/save-file.js';
 import { zip } from '../io/zip.js';
 import { TOOLS } from '../processing/index.js';
 import { notify } from '../ui/messages.js';
-import { askTool, isExportOf } from '../ui/tool-dialog.js';
+import { askTool } from '../ui/tool-dialog.js';
 import { overlapNote } from './load-news.js';
-import { mainFiles, mayWrite, tellLoss } from './save-layer.js';
+import { lossNote, mainFiles, mayWrite } from './save-layer.js';
 
 const MOST_TITLES = 3;                           // お知らせに並べる、ファイルの名前の数
+/** ファイルに書き出すだけで、レイヤには加えないか */
+const isExportOf = ({ isExport = false }, values, project) => (typeof isExport === 'function' ? isExport(values, project) : isExport);
 const isShapefile = (files) => 'shp' in files;
 const titleOf = ({ name, files }) => `${name}.${Object.keys(files)[0]}`;
 /** レイヤ layer のすぐ下（もう無ければ、いつもの場所） */
@@ -50,11 +52,11 @@ async function saveFiles(sets, name, target, folder) {
  * begin(失敗したときの見出し, 作業({ onProgress, signal }))：進み具合と中止ボタンを出しながら作業する（main.js）、given：設定の小窓に、はじめから入れておく値 { 欄の id: 値 }
  */
 export async function runTool(tool, app, given = {}) {
-  const { project, selection, loader, begin } = app, values = await askTool(tool, { project, selection, given, open: (...order) => loader.readAside(...order) });
-  if (!values) return false;
-  const isExport = isExportOf(tool, values, project), used = Object.values(values).flatMap((value) => value?.layers ?? []);         // used：もとのデータ。その上には、書き出さない
-  const kind = tool.single?.(values), target = kind ? await chooseTarget(values.name, ...kind) : null, folder = !kind && canChooseFolder() ? await chooseFolder() : null;
-  if (kind ? !target : canChooseFolder() && !folder) return false;
+  const { project, selection, loader, begin } = app, answer = await askTool(tool, { project, selection, given, open: (...order) => loader.readAside(...order) });
+  if (!answer) return false;
+  const { values, folder } = answer, isExport = isExportOf(tool, values, project), used = Object.values(values).flatMap((value) => value?.layers ?? []);         // used：もとのデータ。その上には、書き出さない
+  const kind = tool.single?.(values), target = kind ? await chooseTarget(values.name, ...kind) : null;
+  if (kind && !target) return false;
   const name = target ? baseName(target.name) : safeName(values.name);
 
   let isDone = false;
@@ -68,10 +70,9 @@ export async function runTool(tool, app, given = {}) {
     const saved = isExport ? await saveFiles(named, name, target, folder) : null, added = isExport ? [] : await addLayers(named, folder, app);
     isDone = isExport || added.length > 0;
     if (!isDone) return;
-    const notes = added.map((layer) => overlapNote(layer, project)).filter(Boolean);
-    notify('success', `「${tool.label}」が終わりました`, [`${folder ? `${list}（フォルダ「${folder.name}」）` : savedName(saved ?? { name: list })}　${summary}`, ...new Set(notes)]);
-    if (warning) notify('warning', ...warning);
-    tellLoss([...new Set(sets.flatMap(({ cut = [] }) => cut))], 'utf-8');
+    const cautions = [warning, lossNote([...new Set(sets.flatMap(({ cut = [] }) => cut))], 'utf-8')].filter(Boolean);
+    notify(cautions.length ? 'warning' : 'success', `「${tool.label}」が終わりました`,
+      [`${folder ? `${list}（フォルダ「${folder.name}」）` : savedName(saved ?? { name: list })}　${summary}`, ...cautions, ...new Set(added.map((layer) => overlapNote(layer, project)))]);
   }));
   return isDone;
 }

@@ -12,7 +12,7 @@ export const clip = {
     { id: 'vector', type: 'source', label: '入力レイヤ', items: vectorItems, file: 'shapes', one: true, info: ['入力レイヤ', '作業道・小班・調査点など、切り抜かれる側のレイヤです。属性と見た目は、このレイヤのものを引き継ぎます。', OLD_NUMBERS] },
     { id: 'mask', type: 'source', label: '切り抜く形（面）', unlike: 'vector', blank: '面のレイヤを選んでください', items: polygonItems, file: 'areas', one: true, info: ['切り抜く形', '事業区域や流域などの面です。面がいくつもあれば、すべての面の内側を残します。', '先に「地物を選択」で面を選んでおくと、その面だけで切り抜けます。'] },
     FORMAT,
-    { id: 'name', type: 'name', label: '名前', value: ({ vector }) => (vector ? `${vector.name}_クリップ` : '') },
+    { id: 'name', type: 'name', label: '名前', value: ({ vector }) => (vector ? `${vector.name}_clp` : '') },
   ],
   note: ({ vector, format }) => writtenNote([vector], format),
   check: ({ vector, mask }, project) => pairProblem([vector, mask], project),

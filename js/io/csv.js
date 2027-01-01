@@ -165,7 +165,8 @@ export function guessColumns({ names, rows }, { plane, near }) {
   const words = names.map(wordOf), samples = names.map((_, k) => sampleOf(rows, k)), isUsable = (k) => Number.isFinite(samples[k]);
   const search = (pattern) => { const found = words.map((_, k) => k).filter((k) => pattern.test(words[k])); return found.find(isUsable) ?? found[0] ?? -1; };
   const pairs = PAIRS.map((patterns) => patterns.map(search)), kind = pairs.findIndex(([a, b]) => a >= 0 && b >= 0 && a !== b);
-  let [x, y] = pairs[kind] ?? [samples.findIndex((v) => v >= JAPAN[0] && v <= JAPAN[2]), samples.findIndex((v) => v >= JAPAN[1] && v <= JAPAN[3])];
+  const isDegrees = (k, least, most) => samples[k] >= least && samples[k] <= most && rows.some(({ cells }) => /\.\d{3,}\s*$/.test(cells[k] ?? ''));      // 名前から分からないときは、日本の緯度・経度らしい、小数の値（材積や林齢と、間違えないように）
+  let [x, y] = pairs[kind] ?? [words.findIndex((_, k) => isDegrees(k, JAPAN[0], JAPAN[2])), words.findIndex((_, k) => isDegrees(k, JAPAN[1], JAPAN[3]))];
   if (x < 0 || y < 0) [x, y] = [-1, -1];
   const swap = () => { [x, y] = [y, x]; };
 
@@ -179,6 +180,12 @@ export function guessColumns({ names, rows }, { plane, near }) {
   }
   const z = words.findIndex((word, k) => k !== x && k !== y && HEIGHT.test(word) && isUsable(k));
   return { x: names[x] ?? '', y: names[y] ?? '', z: names[z] ?? '', epsg: isLonLat || x < 0 ? 4326 : plane, isSwapped };
+}
+
+/** 座標らしいフィールドのない、ただの表なら、その読み方の設定（座標があれば null）。hints：guessColumns の plane と near */
+export function plainReading(bytes, hints) {
+  const guess = guessTable(bytes);
+  return guessColumns(headOf(bytes, guess), hints).x ? null : { ...guess, x: '', y: '', z: '' };
 }
 
 /** 平面直角座標の X・Y が、測量の並び（X が北向き）か。地図の範囲か、系の範囲に、入れ替えたときだけ収まるなら、そうとみなす */
@@ -202,8 +209,8 @@ export function doubtOf({ names, rows }, { x, y, epsg }) {
 
 // ---- 全体を読む ----
 
-const isTable = ({ encoding, delimiter, header, x, y, z }) => Object.hasOwn(ENCODINGS, encoding) && Object.hasOwn(DELIMITERS, delimiter) && typeof header === 'boolean' && [x, y, z].every((name) => typeof name === 'string') && !!x && !!y;
-/** ファイル（.ygis）に記録されていた読み方の設定。使えなければ null */
+const isTable = ({ encoding, delimiter, header, x, y, z }) => Object.hasOwn(ENCODINGS, encoding) && Object.hasOwn(DELIMITERS, delimiter) && typeof header === 'boolean' && [x, y, z].every((name) => typeof name === 'string') && !x === !y;
+/** ファイル（.ygis）に記録されていた読み方の設定（X と Y の両方が空なら、座標のない表）。使えなければ null */
 export const usableTable = (saved) => (saved && isTable(saved) ? saved : null);
 
 /** 座標として使えない理由（使えるなら空） */
@@ -249,10 +256,10 @@ async function valuesOf(all, { names, titles }, rest, from) {
   return { fields: used.map((k) => columns[k].field), rows };
 }
 
-/** 座標のない、ただの表として読む → { fields, rows } */
-export async function readTable(bytes, progress) {
-  const rest = breather(progress), table = await linesOf(bytes, guessTable(bytes), rest);
-  return valuesOf(table.lines.map(({ cells }) => cells), table, rest, 0.4);
+/** 座標のない、ただの表として読む → { fields, rows }。table：読み方の設定（省略すると、見当をつける） */
+export async function readTable(bytes, progress, table = guessTable(bytes)) {
+  const rest = breather(progress), whole = await linesOf(bytes, table, rest);
+  return valuesOf(whole.lines.map(({ cells }) => cells), whole, rest, 0.4);
 }
 
 /** 点のデータとして、全体を読む → { fields, features, note（読まなかった行の説明。なければ空） }。epsg：座標系、progress：進み具合（core/turns.js） */

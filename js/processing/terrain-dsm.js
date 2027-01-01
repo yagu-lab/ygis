@@ -53,7 +53,7 @@ function geoidNotes(values) {
 /** 出力解像度の欄の下：できあがる大きさの見込み */
 function sizeNote(values) {
   const count = isReady(values) ? countOf(planOf(values)) : 0;
-  return count ? `約 ${count >= 1e4 ? `${num(count / 1e4)} 万セル` : `${num(count)} セル`}・圧縮前で ${bytes(count * 4)}` : '';
+  return count ? `約 ${count >= 1e4 ? `${num(count / 1e4)} 万セル` : `${num(count)} セル`}・圧縮型（圧縮前：${bytes(count * 4)}）` : '';
 }
 
 /** DSM の raster から、範囲 box を、1セル cell m の升目で取り出す。もとより粗いときは、その升目に入るセルの平均にする → 裏側（ellipsoid-worker.js）に渡す grid */
@@ -87,11 +87,11 @@ export const terrainDsm = {
   id: 'terrainDsm', menu: 'raster', group: 'ラスタ変換', label: '地形フォロー用 DSM 変換（楕円体高化）', icon: 'convert', words: 'ドローン DJI Pilot 2 ジオイド高 WGS84 EPSG:4326 GeoTIFF 切り抜き',
   hint: 'DSM を切り抜き、ジオイド高を足して、DJI Pilot 2 の地形フォロー飛行で使える GeoTIFF（WGS84）に書き出します', isExport: true,
   parameters: [
-    { id: 'dsm', type: 'source', label: '入力 DSM', items: rasterItems(hasHeights, ['dsm', 'dem']), file: 'heights', one: true, info: ['入力 DSM', '変換する DSM を、1枚だけ選びます。', '何枚かに分かれているときは、先に「新規ラスタモザイク」で1枚に結合してください。'] },
+    { id: 'dsm', type: 'source', label: '入力レイヤ（DSM）', items: rasterItems(hasHeights, ['dsm', 'dem']), file: 'heights', one: true, info: ['入力レイヤ', '変換する DSM を、1枚だけ選びます。', '何枚かに分かれているときは、先に「新規ラスタモザイク」で1枚に結合してください。'] },
     { id: 'epsg', type: 'crs', label: '座標系', of: 'dsm' },
-    { id: 'range', type: 'source', label: '切り抜く範囲', items: polygonItems, file: 'areas', none: '切り抜かない（DSM 全体）', info: ['切り抜く範囲', '飛行範囲のポリゴンを選ぶと、その外周にバッファを加えた形で切り抜きます。', '書き出す GeoTIFF は四角形で、切り抜いた形の外側は「値なし」（−9999）になります。'] },
-    { id: 'margin', type: 'number', label: 'バッファ：外側へ広げる幅（m）', value: 50, forgets: true, min: 0, max: 1000, choices: [0, 30, 50, 100], unit: 'm', usable: ({ range }) => !!range,
-      info: ['バッファ', '切り抜く範囲を、外側へ広げる幅です。ドローンは範囲の外側でも旋回するので、その分を広く取ります。0 にすると、範囲ぴったりになります。'] },
+    { id: 'range', type: 'source', label: '切り抜く範囲', items: polygonItems, file: 'areas', none: '切り抜かない（DSM 全体）', info: ['切り抜く範囲', '飛行範囲のポリゴンを選ぶと、その外周にバッファーを加えた形で切り抜きます。', '書き出す GeoTIFF は四角形で、切り抜いた形の外側は「データなし」（−9999）になります。'] },
+    { id: 'margin', type: 'number', label: 'バッファー：外側へ広げる幅（m）', value: 50, forgets: true, min: 0, max: 1000, choices: [0, 30, 50, 100], unit: 'm', usable: ({ range }) => !!range,
+      info: ['バッファー', '切り抜く範囲を、外側へ広げる幅です。ドローンは範囲の外側でも旋回するので、その分を広く取ります。0 にすると、範囲ぴったりになります。'] },
     { id: 'geoid', type: 'number', label: 'ジオイド高（m）', value: null, forgets: true, min: -100, max: 100, example: '例：37.1234', recall: ({ dsm }) => (dsm && known.get(dsm.layers[0])) ?? null,
       beside: () => h('a.link-button', { href: GEOID_PAGE, target: '_blank', rel: 'noopener' }, '国土地理院で調べる'), below: geoidNotes,
       info: ['ジオイド高', 'DSM の標高 ＋ ジオイド高 ＝ 楕円体高。', 'ドローンは、衛星測位の高さ（楕円体高）で飛びます。DSM の標高は平均海面からの高さなので、その差（ジオイド高）を、全体に一律で足します。',
@@ -101,7 +101,7 @@ export const terrainDsm = {
         const own = dsm && Math.max(dsm.layers[0].rx, dsm.layers[0].ry);
         return [[0, `元の解像度を維持${own ? `（${short(own)} m）` : ''}`], ...CELLS.filter((size) => !own || size > own * 1.001).map((size) => [size, `${size} m`])];
       } },
-    { id: 'name', type: 'name', label: 'ファイル名', value: ({ dsm }) => (dsm ? `${dsm.name}_DJI_WGS84` : '') },
+    { id: 'name', type: 'name', label: 'ファイル名', value: ({ dsm }) => (dsm ? `${dsm.name}_dji_wgs84` : '') },
   ],
   check(values) {
     const { dsm, epsg, range } = values, plan = planOf(values);
@@ -116,7 +116,7 @@ export const terrainDsm = {
     const file = await writeGeoTiff({ ...made, epsg: 4326, noData: NO_VALUE }, stage(progress, 0.7, 1));
     return {
       sets: [{ files: { tif: file } }], summary: `${bytes(file.size)}・${num(made.w)} × ${num(made.h)} セル・楕円体高 ${num(low, 1)}〜${num(high, 1)} m${lacking ? `・範囲の約 ${num(Math.max(1, lacking * 100))}% は DSM なし` : ''}`,
-      warning: file.size > HEAVY && ['ファイルが大きめです', `DJI Pilot 2 では、約 ${HEAVY / 1048576} MB を超えると、読み込めないことがあります。「出力解像度」を粗くするか、切り抜く範囲を小さくしてください。`],
+      warning: file.size > HEAVY && `ファイルが大きめです。DJI Pilot 2 では、約 ${HEAVY / 1048576} MB を超えると、読み込めないことがあります。「出力解像度」を粗くするか、切り抜く範囲を小さくしてください。`,
     };
   },
 };

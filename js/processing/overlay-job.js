@@ -4,7 +4,7 @@ import { isPlane, zoneFor } from '../core/crs.js';
 import { num } from '../core/format.js';
 import { buffersOf, pack, pointCount, unpack } from '../core/pack.js';
 import { epsgOf } from './areas.js';
-import { crsProblem, heightNote, shortenedNote, sideBySide } from './vectors.js';
+import { crsProblem, heightNote, renamedNote, sideBySide } from './vectors.js';
 
 const MOST_POINTS = 4e6;                         // 一度に計算できる、頂点の数（これより多いと、メモリが足りなくなる）
 
@@ -40,8 +40,8 @@ export function rowsOf(sources, { a, b }) {
   return Array.from(a, (i, k) => [...(first[i]?.values ?? blankA), ...(second[b[k]]?.values ?? blankB)]);
 }
 
-/** 設定の下に出す説明：フィールドの名前が短くなること、点ごとの高さがなくなること */
+/** 設定の下に出す説明：フィールドの名前が変わること、点ごとの高さがなくなること */
 export function writtenNote(sources, format) {
   const [{ layers: [layer], features }] = sources, blanks = sources.slice(1).flatMap(({ layers: [{ fields }] }) => fields.map(() => null));
-  return [format === 'shp' && shortenedNote({ encoding: layer.data.encoding, fields: fieldsOf(sources), rows: features.map(({ values }) => [...values, ...blanks]) }), heightNote([layer])].filter(Boolean).join('\n');
+  return [format === 'shp' && renamedNote({ encoding: layer.data.encoding, fields: fieldsOf(sources), rows: features.map(({ values }) => [...values, ...blanks]) }), heightNote([layer])].filter(Boolean).join('\n');
 }

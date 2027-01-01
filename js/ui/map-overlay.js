@@ -3,6 +3,7 @@ import { num } from '../core/format.js';
 import { EXAGGERATIONS } from '../map/map-view.js';
 import { segmented } from './dialog.js';
 import { $, h } from './dom.js';
+import { icon } from './icons.js';
 
 const BAR_PX = 140;          // 縮尺バーの長さの上限
 const GSI_PAGE = 'https://maps.gsi.go.jp/development/ichiran.html';      // 地理院タイルの出典の表示で求められているリンク先
@@ -11,6 +12,10 @@ export function buildMapOverlay(project, view) {
   const heights = segmented('3D の高さの強調', EXAGGERATIONS.map((value) => [value, `${num(value, 1)}倍`]), (value) => view.setExaggeration(value));
   $('relief').append(heights.node);
   $('compass').onclick = () => { if (view.is3d) view.faceNorth(); };
+
+  let isWelcome = true;                // サンプルデータの案内を出すか（× を押したら、アプリを開き直すまで出さない）
+  $('welcomeClose').append(icon('close'));
+  $('welcomeClose').onclick = () => { isWelcome = false; showState(); };
 
   const showExaggeration = () => heights.sync(view.exaggeration);
 
@@ -25,8 +30,8 @@ export function buildMapOverlay(project, view) {
   };
 
   const showState = () => {
-    const empty = !project.layers.length;
-    $('welcome').hidden = !empty;
+    const empty = !project.epsg;                      // 地図に出すものがない（座標のない表だけのときも）
+    $('welcome').hidden = project.layers.length > 0 || !isWelcome;
     $('compass').hidden = empty;
     $('scaleBar').hidden = empty || view.is3d;
     $('relief').hidden = empty || !view.is3d;
@@ -40,6 +45,7 @@ export function buildMapOverlay(project, view) {
   view.on('mode', showState);
   view.on('exaggeration', showExaggeration);
   project.on('layers', showState);
+  project.on('crs', showState);
   project.on('style', showState);
   showExaggeration();
   showState();

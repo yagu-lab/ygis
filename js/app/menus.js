@@ -118,7 +118,7 @@ const STYLE_FILES = ['saveStyle', 'loadStyle', 'saveQml'];
 const STYLE_ITEMS = ['copyStyle', 'pasteStyle', null, ...STYLE_FILES, null, 'resetStyle', 'showStyle'];
 const ORDER_ITEMS = ['removeLayer', 'moveTop', 'moveBottom', 'wrapGroup'];
 
-/** レイヤパネルの右クリック。点・線・面、ラスタ、背景図、グループ、ファイルの見つからないレイヤで、中身が違う */
+/** レイヤパネルの右クリック。点・線・面、ラスタ、表、背景図、グループ、ファイルの見つからないレイヤで、中身が違う */
 const LAYER_MENUS = {
   vector: (app) => ['zoomLayer', 'zoomSelection', 'featureCount', 'layerLabels', opacityMenu(app), null, 'renameLayer', 'duplicateLayer', ...ORDER_ITEMS, null,
     'openTable', 'toggleEdit', { label: '結合', icon: 'joinTable', items: ['joinTable', 'joinPlace'] }, null,
@@ -127,6 +127,7 @@ const LAYER_MENUS = {
     { label: 'レイヤの CRS', icon: 'crs', items: ['layerCrs'] }, { label: 'エクスポート', icon: 'export', items: ['exportRaster'] },
     { label: 'スタイル', icon: 'style', items: () => [...modeItems(app), null, ...STYLE_ITEMS] }, null, 'layerProperties'],
   photo: (app) => ['zoomLayer', 'zoomNative', opacityMenu(app), null, 'renameLayer', 'duplicateLayer', ...ORDER_ITEMS, null, { label: 'レイヤの CRS', icon: 'crs', items: ['layerCrs'] }, null, 'layerProperties'],
+  table: () => ['openTable', 'joinTable', null, 'renameLayer', ...ORDER_ITEMS],
   tile: (app) => [opacityMenu(app), null, 'renameLayer', 'duplicateLayer', ...ORDER_ITEMS, null, 'layerProperties'],
   flow: (app) => [opacityMenu(app), null, 'renameLayer', 'duplicateLayer', ...ORDER_ITEMS, null, 'resetStyle', 'showStyle', null, 'layerProperties'],
   group: () => ['zoomLayer', null, 'renameLayer', ...ORDER_ITEMS, 'ungroup', null, 'addGroup', null, 'expandAll', 'collapseAll'],

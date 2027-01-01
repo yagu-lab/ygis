@@ -12,7 +12,7 @@ import { NODATA, NODATA_LIMIT } from '../io/dem-format.js';
 import { GeoTiffWriter } from '../io/geotiff-writer.js';
 import { heightRows, openRaster, photoRows, reasonOf, relativesOf, RowWindow } from '../io/raster-source.js';
 import { cellsIn, withBoxes } from './cells-in.js';
-import { fillGaps } from './fill-gaps.js';
+import { fillGaps, gapFinder } from './fill-gaps.js';
 import { degreesOf, rise } from './horn.js';
 import { compileCells } from './raster-formula.js';
 import { emptyRows, Resampled } from './resample.js';
@@ -102,6 +102,19 @@ async function byNeighbors([{ rows, w, h, rx, ry }], out, text, report, valueOf)
   });
 }
 
+/** いくつものラスタを、1枚の升目 out に並べて、行ごとに読めるようにする。sources は、前のものほど優先 */
+function joinedRows({ sources, out, isSmooth }) {
+  const placed = sources.map((source) => new Resampled(source, out, { from: out.epsg, to: out.epsg, isSmooth })).reverse();       // 下のものから書き、重なる所は、上のもので書きかえる
+  return new RowWindow({ w: out.w, h: out.h, async read(top, bottom) {
+    const rows = emptyRows((bottom - top) * out.w, 1);
+    for (const each of placed) {
+      await each.lay(rows, top, bottom);
+      if (each.last <= bottom) each.source.rows.data = null;           // 使い終わったファイルの分は、すぐに手放す
+    }
+    return rows;
+  } });
+}
+
 const TASKS = {
   /** 投影変換と、エクスポート（升目がそろっていれば、値をそのまま写す） */
   async warp({ sources: [source], out, isSmooth }, report) {
@@ -113,18 +126,10 @@ const TASKS = {
     });
   },
 
-  /** 新規ラスタモザイク。sources は、前のものほど優先、gap：補う隙間の幅（セル） → filled：補ったセルの数 */
-  async mosaic({ sources, out, isSmooth, gap }, report) {
-    const placed = sources.map((source) => new Resampled(source, out, { from: out.epsg, to: out.epsg, isSmooth })).reverse();       // 下のものから書き、重なる所は、上のもので書きかえる
+  /** 新規ラスタモザイク。gap：補う隙間の幅（セル） → filled：補ったセルの数 */
+  async mosaic({ out, gap, ...order }, report) {
+    const joined = joinedRows({ out, ...order });
     let filled = 0;
-    const joined = new RowWindow({ w: out.w, h: out.h, async read(top, bottom) {
-      const rows = emptyRows((bottom - top) * out.w, 1);
-      for (const each of placed) {
-        await each.lay(rows, top, bottom);
-        if (each.last <= bottom) each.source.rows.data = null;         // 使い終わったファイルの分は、すぐに手放す
-      }
-      return rows;
-    } });
     const made = await write(out, '1枚につなげています', report, async (top, bottom) => {
       const { data, top: start } = await joined.need(top - gap, bottom + gap);
       if (!gap) return data.subarray((top - start) * out.w, (bottom - start) * out.w);
@@ -133,6 +138,19 @@ const TASKS = {
       return result.rows;
     });
     return { ...made, filled };
+  },
+
+  /** モザイクの隙間を調べる。widest：調べる幅の上限（セル）、bins：結果の略図の、縦横の大きさの上限 → { widest：一番広い隙間（なければ 0）, size（略図の1升が、何セル分か）, w, h（略図の升目の数）, widths（升目ごとの、一番広い隙間） } */
+  async gaps({ out, widest, bins, ...order }, report) {
+    const joined = joinedRows({ out, isSmooth: false, ...order }), size = Math.max(1, out.w / bins[0], out.h / bins[1]), [w, h] = [out.w, out.h].map((count) => Math.ceil(count / size)), widths = new Uint8Array(w * h), step = Math.max(1, Math.round(OUT_CELLS / out.w));
+    const finder = gapFinder(out.w, widest, (i, j, width) => { const k = Math.floor(j / size) * w + Math.floor(i / size); if (width > widths[k]) widths[k] = width; });
+    for (let top = 0; top < out.h; top += step) {
+      report('隙間を調べています', top / out.h);
+      const bottom = Math.min(out.h, top + step), { data, top: start } = await joined.need(top, bottom);
+      finder.add(data.subarray((top - start) * out.w, (bottom - start) * out.w));
+    }
+    finder.end();
+    return { widest: widths.reduce((most, width) => Math.max(most, width), 0), size, w, h, widths };
   },
 
   /** マスクで抽出。areas：面の一覧（ラスタの座標系）、isInside：内側を残すか（false なら外側） */

@@ -5,7 +5,8 @@ import { option } from './dialog.js';
 import { crsLabel, crsOptions, lastCrs } from './dialogs.js';
 import { h } from './dom.js';
 import { filePicker } from './file-picker.js';
-import { formulaBox, rasterList } from './raster-fields.js';
+import { valuesButton } from './form-parts.js';
+import { formulaBox, gapMap, rasterList } from './raster-fields.js';
 import { columnChecks, keyPairs, layerChecks } from './vector-fields.js';
 
 /** 文字か、値から文字を作る関数 → 文字 */
@@ -42,7 +43,7 @@ export const FIELDS = {
     const files = filePicker(spec, { open, changed }, addFiles);
     /** 選んである点・線・面のレイヤで、選択されている地物（すべてか、なければ空） */
     const chosenIn = ({ layers }) => {
-      const [layer] = layers, isPart = layers.length === 1 && layer.features && selection.layer?.data === layer.data && selection.features.size < layer.features.length;
+      const [layer] = layers, isPart = layers.length === 1 && layer.geometry && selection.layer?.data === layer.data && selection.features.size < layer.features.length;
       return isPart ? layer.features.filter((feature) => selection.features.has(feature)) : [];
     };
     input.addEventListener('input', () => { files.tell(''); isChosen = true; });
@@ -95,12 +96,12 @@ export const FIELDS = {
       problem: () => trouble,
     };
   },
-  number({ id, min, max, choices, unit = '', label, example = '', blank, recall, beside }, _, saved) {
-    const list = choices && `tool-${id}`, input = h('input', { type: 'text', inputMode: 'decimal', value: saved ?? '', list, autocomplete: 'off' });
+  number({ min, max, choices, unit = '', label, example = '', blank, recall, beside }, _, saved) {
+    const input = h('input', { type: 'text', inputMode: 'decimal', value: saved ?? '', autocomplete: 'off' });
     let isTyped = false;
     input.addEventListener('input', () => { isTyped = true; });
     return {
-      input, beside: [choices && h('datalist', { id: list }, choices.map((value) => option(value, `${value} ${unit}`))), beside?.()],
+      input, beside: [choices && valuesButton(input, label, [...(blank === undefined ? [] : [['', '自動']]), ...choices.map((value) => [value, `${value} ${unit}`])]), beside?.()],
       read: () => Number(input.value.normalize('NFKC').trim() || (blank ?? NaN)),
       sync(values) {
         input.placeholder = textOf(example, values);
@@ -108,6 +109,10 @@ export const FIELDS = {
       },
       problem: (value) => (value === blank || (value >= min && value <= max) ? '' : `「${label}」は、${min}〜${max} の数字で入れてください。`),
     };
+  },
+  gaps(spec, context, saved) {
+    const { button, status, map, show, close } = gapMap(spec, context), width = FIELDS.number({ ...spec, beside: () => button }, context, saved);
+    return { ...width, below: [status, map], close, sync: (values) => show(values, width.read()) };
   },
   text(_, __, saved) {
     const input = h('input', { type: 'text', value: saved, autocomplete: 'off' });

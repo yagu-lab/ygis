@@ -8,10 +8,11 @@
  *   'crs'　 ：'source' などの欄 of の座標系。情報から自動で決まり、選び直せる（座標系の違うファイルをまとめて選んだときは null で、ファイルごとの情報を使う）。of がなければ、選んでもらう座標系で、value(値, project) が、選び直されるまでの初めのもの。geographic：緯度・経度（WGS84）も、others：UTM なども選べるか
  *   'rasters'：いくつものラスタの一覧（順番に意味がある）。starts(project) → 初めから入れておくもの、items：'source' と同じ、stateOf(ラスタ, 一覧) → { text（説明）, trouble（使えない理由。よければ空） }。値は { name, layers }（空なら null）
  *   'formula'：ラスタの式。items：'source' と同じ、start(値, ラスタの一覧 [{ name, layer }]) → ひな型の式（key(値) が変わるたびに入れ直す）。値は { text, layers（式で使うラスタ）, names（その名前）, trouble（計算できない理由） }
- *   'layers'：同じ種類（点・線・面）のレイヤを、いくつも選ぶ一覧。items・file：'source' と同じ。値は { name, layers, groups：[{ layer, features（使う地物） }] }（空なら null）
- *   'keys'　：2つの 'source' の欄 of = [左, 右] を結び付ける、フィールドの組。guess(左のレイヤ, 右のレイヤ) → はじめの値。値は [[左の列の番号, 右の列の番号]…]
+ *   'layers'：同じ種類（点・線・面）のレイヤを、いくつも選ぶ一覧。その1つを「基準」にする。items・file：'source' と同じ。値は { name, layers（基準が先頭）, groups：[{ layer, features（使う地物） }] }（空なら null）
+ *   'keys'　：2つの 'source' の欄 of = [左, 右] を結び付ける、フィールドの組。sides：[左, 右] の列の見出し、guess(左のレイヤ, 右のレイヤ) → はじめの値。値は [[左の列の番号, 右の列の番号]…]
  *   'columns'：'source' の欄 of のフィールドから、いくつも選ぶ。except：'keys' の欄（キーにしたものは、はじめは外しておく）、accepts(フィールド, 値) → 選べるか、mayBeEmpty(値) → 1つも選ばなくてよいか（どれも省ける）。値は列の番号の一覧
  *   'number'：数字。min・max・choices（候補）・unit・example（空欄のときに見せる例。関数でもよい）・blank（空欄のときの値。省くと、空欄にはできない）・recall(値) → 書き換えられるまで入れておく数（なければ null）・beside：欄の右に置く部品を作る関数
+ *   'gaps'　：補う隙間の幅。'number' と同じ設定に、欄 of（'rasters'）の配置図と、「隙間を調べる」のボタン（inspect・stateOf。raster-fields.js の gapMap）が付く
  *   'text'　：文字　／　'check'：チェック　／　'choice'：選択肢。options(値) → [[値, 文字]]
  *   'name'　：書き出すファイルとレイヤの名前。value(値) → 書き換えられるまで、自動で付ける名前。どのツールにも1つ必要
  *  レイヤ・ラスタ・式・座標系・名前と、forgets の付いた欄のほかは、前に使った値を覚えておく。
@@ -21,21 +22,21 @@ import { canChooseFolder } from '../io/save-file.js';
 import { CANCEL, openDialog } from './dialog.js';
 import { h } from './dom.js';
 import { info as infoButton } from './info.js';
+import { folderField } from './save-place.js';
 import { FIELDS, textOf } from './tool-fields.js';
 
 const isKept = ({ type, forgets }) => !['layer', 'source', 'rasters', 'formula', 'layers', 'keys', 'columns', 'crs', 'name'].includes(type) && !forgets;
-/** ファイルに書き出すだけで、レイヤには加えないか */
-export const isExportOf = ({ isExport = false }, values, project) => (typeof isExport === 'function' ? isExport(values, project) : isExport);
 
 /** 1つの欄の、画面での並び：名前（と ⓘ）、入力欄（と、その右のもの）、下に添えるもの */
 function rowOf({ spec, input, caption, above, beside, below, extra }) {
-  if (spec.type === 'check') return h('label.check', {}, input, caption);
+  const told = spec.info && infoButton(...spec.info);
+  if (spec.type === 'check') return h('div.with-info', {}, h('label.check', {}, input, caption), told);
   input.id = `tool-field-${spec.id}`;
-  return h('div.field', {}, h('div.with-info', {}, h('label', { htmlFor: input.id }, caption), spec.info && infoButton(...spec.info)), above, h('div.tool-input', {}, input, beside), below, extra);
+  return h('div.field', {}, h('div.with-info', {}, h('label', { htmlFor: input.id }, caption), told), above, h('div.tool-input', {}, input, beside), below, extra);
 }
 
 /**
- * 設定を尋ねる → { 欄の id: 値 }（キャンセルは null）。出していない欄の値も入る
+ * 設定を尋ねる → { values：{ 欄の id: 値 }（出していない欄の値も入る）, folder：書き出すフォルダ（場所を別に選ぶときと、選べないブラウザでは null） }（キャンセルは null）
  * app = { project, selection, open（loader.js の readAside）, given（はじめから入れておくと決まっている値 { 欄の id: 値 }。'source' では、レイヤの一覧） }
  */
 export async function askTool(tool, app) {
@@ -52,6 +53,7 @@ export async function askTool(tool, app) {
     return values;
   };
   const wrong = (values) => fields.filter((field) => isShown(field, values) && isUsable(field, values)).map((field) => field.problem?.(values[field.spec.id])).find(Boolean) ?? '';
+  const place = folderField(), usesFolder = (values) => canChooseFolder() && !tool.single?.(values);
   let action;                            // 主なボタンの文字
   const refresh = () => {
     const values = read();
@@ -64,7 +66,8 @@ export async function askTool(tool, app) {
     }
     problem.textContent = '';
     note.textContent = wrong(values) ? '' : tool.note?.(values, project) ?? '';
-    action = !canChooseFolder() ? '書き出す' : isExportOf(tool, values, project) ? '保存先を選ぶ…' : 'フォルダを選んで書き出す…';
+    place.node.hidden = !usesFolder(values);
+    action = canChooseFolder() && !usesFolder(values) ? '保存先を選んで書き出す…' : '書き出す';
     const button = note.closest('dialog')?.querySelector('.primary');
     if (button) button.textContent = action;
   };
@@ -73,12 +76,12 @@ export async function askTool(tool, app) {
     field.input.addEventListener('input', refresh);
   }
   refresh();
-  const answer = await openDialog(tool.label, [fields.map(({ row }) => row), note, problem], [CANCEL, [action, () => {
+  const answer = await openDialog(tool.label, [fields.map(({ row }) => row), place.node, note, problem], [CANCEL, [action, async () => {
     const values = read();
     problem.textContent = wrong(values) || (tool.check?.(values, project) ?? '');
-    if (problem.textContent) return undefined;
+    if (problem.textContent || (usesFolder(values) && !await place.settle())) return undefined;
     setSetting(`tool.${tool.id}`, Object.fromEntries(tool.parameters.filter(isKept).map(({ id }) => [id, values[id]])));
-    return values;
+    return { values, folder: usesFolder(values) ? place.folder : null };
   }, true]]);
   fields.forEach(({ close }) => close?.());
   return answer;

@@ -6,6 +6,7 @@ import '../../lib/geotiff.js';
 import { detectFromGeoKeys, detectFromText, looksLonLat } from '../core/crs.js';
 import { isMemoryError, explain, Problem } from '../core/problem.js';
 import { NODATA, NODATA_LIMIT } from './dem-format.js';
+import { canReadBlocks, eachBlock } from './tiff-blocks.js';
 
 const PALETTE = 3, RGB = 2, ALPHA = [1, 2];                      // TIFF の番号：色の番号の画像、赤・緑・青の画像、4つ目の値が透明度
 const REDUCED = 1, MASK = 4;                                     // TIFF の番号：縮小版、写真のある所を示す表
@@ -114,16 +115,24 @@ const windowOf = ({ grid: { width, height }, place: { bottomUp } }, top, bottom)
 
 /** 数値のラスタの行を読むもの（RowWindow の source） */
 export function heightRows(raster) {
-  const { image, grid: { width, height, noData }, place: { bottomUp } } = raster, meta = image.getGDALMetadata(0) ?? {}, scale = Number(meta.SCALE ?? 1), offset = Number(meta.OFFSET ?? 0);
+  const { image, grid: { width, height, type, noData }, place: { bottomUp } } = raster, isDirect = canReadBlocks(image, type), meta = image.getGDALMetadata(0) ?? {}, scale = Number(meta.SCALE ?? 1), offset = Number(meta.OFFSET ?? 0);
   return {
     w: width, h: height, block: bottomUp ? 1 : image.getTileHeight(),
     async read(top, bottom) {
-      const [cells] = await image.readRasters({ window: windowOf(raster, top, bottom), samples: [0] }), out = new Float32Array(cells.length);
-      for (let k = 0; k < cells.length; k++) {
-        const raw = cells[k], z = raw * scale + offset;
-        out[k] = raw === noData || !(z > NODATA_LIMIT && z < -NODATA_LIMIT) ? NODATA : z;                 // NoData・NaN・ありえない値を除く
+      const window = windowOf(raster, top, bottom), [, first, , last] = window, out = new Float32Array((last - first) * width);
+      const put = (cells, from, every, count, row, col) => {
+        const at = (bottomUp ? last - 1 - row : row - first) * width + col;
+        if (!cells) { out.fill(noData === null ? offset : NODATA, at, at + count); return; }
+        for (let i = 0, k = from; i < count; i++, k += every) {
+          const raw = cells[k], z = raw * scale + offset;
+          out[at + i] = raw === noData || !(z > NODATA_LIMIT && z < -NODATA_LIMIT) ? NODATA : z;           // NoData・NaN・ありえない値を除く
+        }
+      };
+      if (isDirect) await eachBlock(image, type, first, last, put); else {
+        const [cells] = await image.readRasters({ window, samples: [0] });
+        for (let row = first; row < last; row++) put(cells, (row - first) * width, 1, width, row, 0);
       }
-      return upright(out, width, bottomUp);
+      return out;
     },
   };
 }

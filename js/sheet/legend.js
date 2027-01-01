@@ -15,7 +15,7 @@ let rampCount = 0;                     // 色の帯に付ける名前が、重�
 
 /** 凡例に出せるレイヤ：地図に見えているもの（紙には描かない「水の流れ」は除く）。凡例の中での順（order）に並べる。order にないものは、レイヤパネルで1つ上にあるもののすぐ後ろに入れる */
 export function layersFor(project, { order }) {
-  const visible = project.layers.filter((layer) => layer.shown && layer.opacity > 0 && !['missing', 'flow'].includes(layer.type)), known = order.map((uid) => visible.find((layer) => layer.uid === uid)).filter(Boolean);
+  const visible = project.layers.filter((layer) => layer.shown && layer.opacity > 0 && !['missing', 'flow', 'table'].includes(layer.type)), known = order.map((uid) => visible.find((layer) => layer.uid === uid)).filter(Boolean);
   if (!known.length) return visible;
   visible.forEach((layer, i) => { if (!known.includes(layer)) known.splice(i ? known.indexOf(visible[i - 1]) + 1 : 0, 0, layer); });
   return known;

@@ -48,13 +48,13 @@ export const contour = {
   hint: 'DEM から等高線のシェイプファイルを作り、レイヤに追加します',
   obstacle: (project) => (project.layers.some(hasHeights) ? '' : 'DEM が必要です'),
   parameters: [
-    { id: 'dem', type: 'layer', label: 'もとにする DEM', accepts: hasHeights, prefer: (project) => project.ground[0] },
+    { id: 'dem', type: 'layer', label: '入力レイヤ（DEM）', accepts: hasHeights, prefer: (project) => project.ground[0] },
     { id: 'interval', type: 'number', label: '等高線の間隔（m）', value: 1, min: 0.05, max: 1000, choices: [0.5, 1, 2, 5, 10], unit: 'm' },
     { id: 'field', type: 'text', label: '標高のフィールド名', value: 'ELEV' },
     { id: 'level', type: 'choice', label: 'なめらかさ', value: 0, options: ({ dem }) => dem.tables.slice(0, -1).slice(0, 4)
       .map(({ scale }, k) => [k, k ? `${short(cellOf(dem) * scale)} m に平均（なめらか）` : `DEM のまま（${short(cellOf(dem))} m）`]) },
     { id: 'thin', type: 'check', label: ({ dem, level }) => `点を減らす（線のずれ ${num(cellOf(dem) * dem.tables[level].scale * 10)} cm 以内）`, value: true },
-    { id: 'name', type: 'name', label: '名前', value: ({ dem, interval }) => `${dem.name}_等高線${short(interval || 0)}m` },
+    { id: 'name', type: 'name', label: '名前', value: ({ dem, interval }) => `${dem.name}_cnt${short(interval || 0)}m` },
   ],
   note(values) {
     const count = estimate(values);

@@ -10,7 +10,15 @@
 const TURN = 0.0055;                 // 1px あたりの回転（ラジアン）
 const WHEEL = 0.0022, LINE_PX = 18;
 const CLICK_PX = 4;                  // 押してから離すまでの動きがこれ以下なら、クリックとみなす
+const MENU_MS = 400;                 // 右ボタンを離してから、ブラウザのメニューが開こうとするまでの時間の上限
 const PAN_KEYS = { ArrowLeft: [-0.2, 0], ArrowRight: [0.2, 0], ArrowUp: [0, 0.2], ArrowDown: [0, -0.2] };
+
+/** 右クリックで開いた小窓の上に、ブラウザのメニューが重ならないようにする（Windows では、右ボタンを離したあとに、いま一番上にあるものへ、メニューの知らせが届く） */
+function keepMenuShut() {
+  const stop = (ev) => ev.preventDefault();
+  window.addEventListener('contextmenu', stop, { capture: true, once: true });
+  setTimeout(() => window.removeEventListener('contextmenu', stop, { capture: true }), MENU_MS);
+}
 
 export function attachNavigation(view, { onCursor, tool }) {
   const { canvas } = view;
@@ -98,7 +106,9 @@ export function attachNavigation(view, { onCursor, tool }) {
     if (canvas.hasPointerCapture(ev.pointerId)) canvas.releasePointerCapture(ev.pointerId);        // つかんだままだと、ほかのボタンが押せなくなる
     held?.drop(up && !press, ev);           // 動かさずに離したら、つかむ前のまま
     held = null;
-    if (press && up) { if (press.button === 2) tool().menu?.(press); else tool().click?.(press, ev); }
+    if (press && up) {
+      if (press.button === 2) { keepMenuShut(); tool().menu?.(press); } else tool().click?.(press, ev);
+    }
     press = null;
     pinch = null;
     grab = null;

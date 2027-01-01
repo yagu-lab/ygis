@@ -7,7 +7,7 @@ import { fitsEncoding } from '../io/dbf.js';
 import { CANCEL, openDialog, option, table } from './dialog.js';
 import { h } from './dom.js';
 import { info } from './info.js';
-import { savePlace } from './save-place.js';
+import { PICKING, savePlace } from './save-place.js';
 
 const LISTED = 10;                     // 削除の確認で、名前を並べる数（残りは「ほか n 個」）
 
@@ -118,12 +118,12 @@ const PLACES = [
 
 /** お気に入りに登録するフォルダを、どこから選ぶか → folders.pick に渡す、最初に開く場所（'' は、前に選んだ所。キャンセルは null） */
 export const askPlace = () => openDialog('お気に入りにフォルダを登録', (finish) => [
-  h('p', {}, 'どこから選びますか？', info('登録できるフォルダ', NOT_ITSELF, '親のフォルダを1つ登録すると、中のフォルダもすべて開けます。')),
+  h('p', {}, 'どこから選びますか？', info('登録できるフォルダ', PICKING, NOT_ITSELF, '親のフォルダを1つ登録すると、中のフォルダもすべて開けます。')),
   h('div.place-list', {}, PLACES.map(([place, name]) => h('button', { type: 'button', onclick: () => finish(place) }, name))),
 ], [CANCEL]);
 
 /**
- * .shp や .tif が1つだけ渡されたとき：入っているフォルダの登録（登録済みなら、読み取りの許可）を案内する → 進めるか。
+ * .shp や .tif が1つだけ渡されたとき：入っているフォルダの登録（登録済みなら、読み取りの許可）を案内する → true（フォルダを開く）、false（このまま読み込む）、null（読み込むのをやめる）
  * files：[{ name, isShown（図形だけは表示できたか） }]、folder：登録してあるフォルダの名前、problem：うまくいかなかった理由
  */
 export function askFolder({ files, folder, problem }) {
@@ -131,11 +131,11 @@ export function askFolder({ files, folder, problem }) {
   const names = files.map(({ name }) => name).join('、');
   return openDialog(folder ? 'フォルダを開く許可' : 'フォルダの登録', [
     h('p', {}, shown ? `${names} の属性（.dbf）と座標系（.prj）は、まだ読み込めていません。` : `${names} には、位置情報のファイル（.tfw など）が必要です。`,
-      info('フォルダの登録', 'ブラウザは、許可がないと、同じフォルダのほかのファイルを読めません。', '一度登録すると、次からは .shp や .tif を1つ開くだけで、付属のファイルも自動で読み込みます。', NOT_ITSELF)),
+      info('フォルダの登録', 'ブラウザは、許可がないと、同じフォルダのほかのファイルを読めません。', '一度登録すると、次からは .shp や .tif を1つ開くだけで、付属のファイルも自動で読み込みます。', PICKING, NOT_ITSELF)),
     h('p', {}, folder ? `登録済みのフォルダ「${folder}」を開くことを許可すると、まとめて読み込みます。` : '入っているフォルダを登録すると、まとめて読み込みます。'),
     problem ? h('p.problem', { role: 'alert' }, problem) : null,
     h('label.check', {}, quiet, '今後、この案内を出さない'),
-  ], [['今回はこのまま', () => false], [folder ? '許可して読み込む' : 'フォルダを登録して読み込む…', () => true, true]]);
+  ], [CANCEL, ['このまま読み込む', () => false], [folder ? '許可して読み込む' : 'フォルダを登録して読み込む…', () => true, true]]);
 }
 
 /** 見つからないファイルの探し方を選んでもらう → 'folder' 'files' null（あとで） */
@@ -159,11 +159,10 @@ export function askExport(layer, projectEpsg, { surface, span, check }) {
   const epsg = h('select', {}, [...choices].map(([code, label]) => option(code, `${label}：${getCrs(code).name} EPSG:${code}`)),
     option(4326, 'WGS84（緯度・経度）EPSG:4326'));
   const encoding = h('select', {}, encodingOptions());
-  const terrain = h('input', { type: 'checkbox', disabled: !hasDem });
+  const terrain = h('input', { type: 'checkbox', disabled: !hasDem });        // 地物が多いと時間がかかるので、いつも、はずした状態から
   const addLayer = h('input', { type: 'checkbox', checked: true });
   format.value = saved.format ?? 'shp';
   epsg.value = saved.wgs84 ? 4326 : [...choices.keys()][0];
-  terrain.checked = hasDem && (saved.terrain ?? true);
 
   const place = savePlace(layer.name), shapefileFields = [...place.nodes, h('label.field', {}, '文字コード', encoding)];
   const note = h('p.small'), problem = h('p.problem', { role: 'alert' });
@@ -208,7 +207,7 @@ export function askExport(layer, projectEpsg, { surface, span, check }) {
       if (trouble !== '') return undefined;
       Object.assign(chosen, { name, folder: place.folder });
     }
-    setSetting('export', { format: chosen.format, terrain: chosen.terrain, wgs84: chosen.epsg === 4326 });      // 文字コードと「レイヤに追加」は、いつも同じ初めの値から
+    setSetting('export', { format: chosen.format, wgs84: chosen.epsg === 4326 });      // 文字コード・地形の計測値・「レイヤに追加」は、いつも同じ初めの値から
     return chosen;
   }, true]]);
 }

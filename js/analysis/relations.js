@@ -168,7 +168,8 @@ export const isNear = (a, b, reach = TOUCH) => a.some((p) => b.some((q) => areNe
 /** 図形 a と b の、一番近い所の距離 m（重なっていれば 0、reach 以内になければ reach） */
 export const gapBetween = (a, b, reach) => a.reduce((best, p) => b.reduce((near, q) => (near && gapOf(p.box, 0, q.box, 0) < near ? (p.holds(...q.start) || q.holds(...p.start) ? 0 : p.gapTo(q, near)) : near), best), reach);
 
-export const EDGE = 0, INSIDE = 1, OUTSIDE = 2;
+const EDGE = 0, INSIDE = 1;
+export const OUTSIDE = 2;
 /** 点が、面 areas の縁の上・中・外の、どれか */
 export function placeOf(areas, x, y) {
   const at = [x, y, x, y];
@@ -198,7 +199,7 @@ export function covers(areas, parts) {
   })));
 }
 
-/** 空間検索で選べる関係 → { label, needs（面でなければならない側。'target'：選ぶ側、'base'：基準の側）, test(選ぶ側, 基準, 距離 m) } */
+/** 空間検索で選べる関係 → { label, needs（面でなければならない側。'target'：選ばれる側、'base'：基準の側）, test(選ばれる側, 基準, 距離 m) } */
 export const RELATIONS = {
   meets: { label: '交差する', test: (target, base) => isNear(target, base) },
   within: { label: '中に含まれる', needs: 'base', test: (target, base) => covers(base, target) },
@@ -232,7 +233,7 @@ export class Finder {
 
 /**
  * 基準の地物を決めて、関係を調べる関数を作る → (地物) → どれか1つでも、その関係にあるか。自分自身とは比べない
- * geometry・baseGeometry：選ぶ側と基準の側の図形の種類、base：基準の地物の一覧、relation：RELATIONS の名前、reach：'near' のときの距離 m
+ * geometry・baseGeometry：選ばれる側と基準の側の図形の種類、base：基準の地物の一覧、relation：RELATIONS の名前、reach：'near' のときの距離 m
  */
 export function relationTo(base, { geometry, baseGeometry, relation, reach = 0 }) {
   const finder = new Finder(base.filter(({ shape }) => shape)), made = new Map(), { test } = RELATIONS[relation], margin = relation === 'near' ? reach + TOUCH : TOUCH;

@@ -1,5 +1,5 @@
 /**
- * 図形の重ね合わせ：面の中の切り抜き・残り・バッファー・1つに溶かす。クリップなどのツールが、裏側（overlay-worker.js）で使う。
+ * 図形の重ね合わせ：面の中の切り抜き・残り・バッファー・1つに融合する。クリップなどのツールが、裏側（overlay-worker.js）で使う。
  *  面は Clipper2（lib/clipper2.js）で計算する。計算の間だけ座標を 0.1 mm の升目にそろえ、切ったあとに残る、もとの頂点は、元の値に戻す。
  *  2つの面の境が 1 mm 以内で重なっている所は、計算の前に、ぴったりそろえる（Figure の fit。細いすき間や切れ端を残さないため）。
  *  線と点は、位置の関係（relations.js）を使って、升目にそろえずに切り分ける。
@@ -15,7 +15,7 @@ const PER_METER = 1e4;                 // 1 m を、升目いくつにするか
 const FINE = 1e-3;                     // これより細かい違いは、計算の端数とみなす m（面の境をそろえる距離、残さない面と穴の平均の幅）
 const FEW = 200;                       // 頂点がこれより多い面は、使う範囲だけに切り分けてから計算する
 const AROUND = PER_METER;              // 切り分けるときに、まわりに付ける余裕（1 m）
-const GROUP = 8;                       // 1つに溶かすとき、いくつずつまとめていくか
+const GROUP = 8;                       // 1つに融合するとき、いくつずつまとめていくか
 const NOTHING = () => {};
 
 const toGrid = (value) => Math.round(value * PER_METER);
@@ -144,7 +144,7 @@ export class Overlay {
     return this.#shapeOf(ClipType.Union, this.#spread(figure, distance, options));
   }
 
-  /** いくつものバッファーを、1つに溶かす → 図形の一覧（つながった所ごとに、1つの面）。items = [[figure, distance]…]（場所の近いものどうしが並んでいると速い）、report(文字, 0〜1)：進み具合を伝える */
+  /** いくつものバッファーを、1つに融合する → 図形の一覧（つながった所ごとに、1つの面）。items = [[figure, distance]…]（場所の近いものどうしが並んでいると速い）、report(文字, 0〜1)：進み具合を伝える */
   dissolve(items, options, report) {
     let groups = items.map(([figure, distance], i) => {
       report('バッファーを作っています', i / items.length * 0.4);
@@ -152,7 +152,7 @@ export class Overlay {
     });
     for (let done = 0, all = groups.length / (GROUP - 1); groups.length > GROUP;) {
       groups = Array.from({ length: Math.ceil(groups.length / GROUP) }, (_, i) => {
-        report('1つに溶かしています', 0.4 + 0.6 * Math.min(1, done++ / all));
+        report('結果を融合しています', 0.4 + 0.6 * Math.min(1, done++ / all));
         return run(ClipType.Union, groups.slice(i * GROUP, (i + 1) * GROUP).flat());
       });
     }

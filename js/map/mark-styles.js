@@ -33,9 +33,9 @@ const emphasis = ({ geometry, fields, style }, features, color, grow, fillOpacit
   geometry, fields, features, style: geometry === 'point' ? { ...dot(color, style.size + grow), heightField: style.heightField } : shape(color, style.width + grow, fillOpacity),
 });
 
-/** 選ばれている地物を、黄色で強調する（写真の上でも見えるよう、暗い縁取りを付ける）。隠しているレイヤのものは出さない */
+/** 選ばれている地物を、黄色で強調する（写真の上でも見えるよう、暗い縁取りを付ける）。隠しているレイヤのものと、図形のない表の行は出さない */
 export function markSelection(view, { layer, features }) {
-  const list = layer?.shown ? [...features] : [];
+  const list = layer?.geometry && layer.shown ? [...features] : [];
   view.mark('selectionHalo', list.length && list.length <= HALO_LIMIT ? emphasis(layer, list, HALO_COLOR, 6, 0) : null);
   view.mark('selection', list.length ? emphasis(layer, list, SELECT_COLOR, 3, 0.45) : null);
 }

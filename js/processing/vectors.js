@@ -1,6 +1,6 @@
 /** 点・線・面のデータから、新しいデータを作るツールに共通の部品 */
 import { uniqueNames } from '../io/columns.js';
-import { encodingFor, renamedIn, writtenNames } from '../io/dbf.js';
+import { encodingFor, isLongName, nameExample, nameLimit, renamedIn, writtenNames } from '../io/dbf.js';
 import { encodeLayer } from '../io/export-layer.js';
 import { renameFields } from '../layers/vector-layer.js';
 import { epsgOf, placeProblem } from './areas.js';
@@ -9,7 +9,8 @@ import { epsgOf, placeProblem } from './areas.js';
 export const vectorItems = ({ layers }) => layers.filter(({ type, features }) => type === 'vector' && features.length).map((layer) => ({ name: layer.name, layers: [layer] }));
 
 /** 「ファイル形式」の欄 */
-export const FORMAT = { id: 'format', type: 'choice', label: 'ファイル形式', value: 'shp', options: () => [['shp', 'シェイプファイル（.shp）'], ['geojson', 'GeoJSON（.geojson）']] };
+export const FORMAT = { id: 'format', type: 'choice', label: 'ファイル形式', value: 'shp', options: () => [['shp', 'シェイプファイル（.shp）'], ['geojson', 'GeoJSON（.geojson）']],
+  info: ['ファイル形式', `シェイプファイルのフィールド名は、${nameLimit('shift_jis')}までに短くなります（${nameExample('shift_jis')}）。文字コードが UTF-8 のデータでは、${nameLimit('utf-8')}までです。`, 'GeoJSON では、長い名前のまま書き出せます。'] };
 
 /** いくつかのフィールドの一覧を、横に並べて1つにする（同じ名前の2つ目からは、番号を付ける） */
 export function sideBySide(...lists) {
@@ -17,10 +18,10 @@ export function sideBySide(...lists) {
   return fields.map((field, k) => ({ ...field, name: names[k] }));
 }
 
-/** もとの encoding（文字コード）と、書き出す fields・rows → シェイプファイルにすると短くなる、フィールドの名前の説明（なければ空） */
-export function shortenedNote({ encoding, fields, rows }) {
-  const renamed = renamedIn(fields, writtenNames(fields, encodingFor({ encoding, fields }, rows)));
-  return renamed.length ? `シェイプファイルでは、フィールドの名前が短くなります：${renamed.map((pair) => pair.join(' → ')).join('、')}` : '';
+/** もとの encoding（文字コード）と、書き出す fields・rows → シェイプファイルにすると変わる、フィールドの名前の説明（なければ空） */
+export function renamedNote({ encoding, fields, rows }) {
+  const code = encodingFor({ encoding, fields }, rows), { long, same } = Object.groupBy(renamedIn(fields, writtenNames(fields, code)), ([name]) => (isLongName(name, code) ? 'long' : 'same')), listOf = (pairs) => pairs.map((pair) => pair.join(' → ')).join('、');
+  return [long && `シェイプファイルのフィールド名は、${nameLimit(code)}までです（${nameExample(code)}）。\n短くなるフィールド：${listOf(long)}`, same && `シェイプファイルでは区別できない名前に、番号を付けます：${listOf(same)}`].filter(Boolean).join('\n');
 }
 
 /** 点ごとの Z 値・M 値が、なくなることの説明（なければ空） */

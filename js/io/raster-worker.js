@@ -5,15 +5,17 @@
  *  値のないセルは NODATA にそろえる。計算に使う値の表は、元データのまま間引かない。画面に描くための表だけ、広いときに平均して縮める。
  */
 import { getCrs, isPlane, refusal } from '../core/crs.js';
-import { serve } from '../core/background.js';
+import { ask, serve } from '../core/background.js';
 import { Problem } from '../core/problem.js';
 import { NODATA, NODATA_LIMIT, NODE_CELLS } from './dem-format.js';
-import { BAND_CELLS, heightRows, openRaster, reasonOf } from './raster-source.js';
+import { heightRows, openRaster, reasonOf } from './raster-source.js';
 import { readPhoto } from './read-photo.js';
 
 const MAX_DRAWN = 64e6;      // 画面に描く表のセル数の上限（0.5m メッシュで約 1,600ha。グラフィック機能のメモリを使いすぎないため）
 const MAX_KEPT = 400e6;      // 計算に使う表のセル数の上限（同じく約 1万ha。1つの表で 1.6GB）
 const HISTOGRAM_BINS = 4096;
+const PART_CELLS = 2e6;      // 1回に読む量の目安（セルの数）
+const MOST_HANDS = 4;        // 手分けして読む人数の上限
 
 serve(async (order, { report }) => {
   report('ファイルを確認しています', 0);
@@ -22,7 +24,7 @@ serve(async (order, { report }) => {
     const photo = await preparePhoto(raster, epsg, report);
     return { value: { photo }, transfer: photo.chunks.map(({ bitmap }) => bitmap) };
   }
-  const dem = await prepareDem(raster, epsg, order.maxSize, report), tables = [dem.data, ...dem.drawn.levels.map((level) => level.data), ...dem.drawn.nodes.map((node) => node.range)];
+  const dem = await prepareDem(raster, epsg, order, report), tables = [dem.data, ...dem.drawn.levels.map((level) => level.data), ...dem.drawn.nodes.map((node) => node.range)];
   return { value: { dem }, transfer: [...new Set(tables.map(({ buffer }) => buffer))] };
 }, reasonOf);
 
@@ -41,9 +43,9 @@ async function preparePhoto(raster, epsg, report) {
 }
 
 /** 高さのデータ：計算に使う元のままの値の表と、画面に描くための表（縮小版・区画ごとの範囲） */
-async function prepareDem(raster, epsg, maxSize, report) {
+async function prepareDem(raster, epsg, { maxSize, ...order }, report) {
   const { place, grid } = raster, { width, height } = grid, { step, data } = reserve(width, height), w = Math.ceil(width / step), h = Math.ceil(height / step);
-  await readElevation(raster, data, step, report);
+  await readElevation(raster, order, data, step, report);
 
   report('表示を準備しています', 0.85);
   const stats = measure(data);
@@ -93,20 +95,27 @@ function average(data, w, h, size) {
   return { data: out, w: width, h: height };
 }
 
-/** 値を帯状に読みながら、1枚の表 out に入れる。step：何セルずつの平均にするか（1なら、元の値のまま） */
-async function readElevation(raster, out, step, report) {
-  const { w: width, h: height, block, read } = heightRows(raster), rows = Math.max(1, Math.round(BAND_CELLS / width / block / step)) * block * step;
-  for (let top = 0; top < height; top += rows) {
-    report('値を読み込んでいます', 0.02 + 0.8 * (top / height));
-    const bottom = Math.min(height, top + rows), cells = await read(top, bottom);
-    out.set(step > 1 ? average(cells, width, bottom - top, step).data : cells, Math.ceil(width / step) * (top / step));
-  }
+/** 値を帯状に読みながら、1枚の表 out に入れる。広いラスタは、rows-worker.js に手分けして読んでもらう。order：ファイル（openRaster と同じ）、step：何セルずつの平均にするか（1なら、元の値のまま） */
+async function readElevation(raster, order, out, step, report) {
+  const { w: width, h: height, block, read } = heightRows(raster), rows = Math.max(1, Math.round(PART_CELLS / width / block / step)) * block * step, bands = Math.ceil(height / rows), count = Math.min(MOST_HANDS, navigator.hardwareConcurrency - 1, bands);
+  const hands = count > 1 && self.Worker ? Array.from({ length: count }, () => new Worker(new URL('./rows-worker.js', import.meta.url), { type: 'module' })) : [null];
+  const progress = { onProgress() {}, signal: new AbortController().signal };
+  let next = 0, done = 0;
+  await Promise.all(hands.map(async (hand) => {
+    while (next < bands) {
+      const top = rows * next++, bottom = Math.min(height, top + rows), cells = await (hand ? ask(hand, { ...order, top, bottom }, progress, { keeps: true }) : read(top, bottom));
+      out.set(step > 1 ? average(cells, width, bottom - top, step).data : cells, Math.ceil(width / step) * (top / step));
+      report('値を読み込んでいます', 0.02 + 0.8 * (++done / bands));
+    }
+    hand?.terminate();
+  }));
 }
 
 /** 最低・最高・平均と、上下2%を除いた範囲 */
 function measure(data) {
   let min = Infinity, max = -Infinity, total = 0, count = 0;
-  for (const z of data) {
+  for (let k = 0; k < data.length; k++) {
+    const z = data[k];
     if (z < NODATA_LIMIT) continue;
     if (z < min) min = z;
     if (z > max) max = z;
@@ -114,7 +123,7 @@ function measure(data) {
     count++;
   }
   const bins = new Uint32Array(HISTOGRAM_BINS), scale = (HISTOGRAM_BINS - 1) / (max - min || 1);
-  for (const z of data) if (z >= NODATA_LIMIT) bins[((z - min) * scale) | 0]++;
+  for (let k = 0; k < data.length; k++) if (data[k] >= NODATA_LIMIT) bins[((data[k] - min) * scale) | 0]++;
   const percentile = (p) => {
     let seen = 0, i = 0;
     while (i < HISTOGRAM_BINS - 1 && (seen += bins[i]) < count * p) i++;
@@ -123,21 +132,25 @@ function measure(data) {
   return { min, max, mean: total / count, count, low: percentile(0.02), high: percentile(0.98) };
 }
 
+/** 値のあるものの平均（1つもなければ NODATA） */
+function meanOf(values) {
+  const known = values.filter((z) => z >= NODATA_LIMIT);
+  return known.length ? known.reduce((sum, z) => sum + z, 0) / known.length : NODATA;
+}
+
 /** 縮小した標高の表（1/2, 1/4, …）。引いて見たときのちらつきを防ぐ */
 function buildLevels(data, w, h) {
   const levels = [{ data, w, h }];
   while (w > 1 || h > 1) {
-    const src = levels.at(-1).data, sw = w, sh = h;
+    const src = levels.at(-1).data, wide = w, tall = h;
     w = Math.max(1, w >> 1);
     h = Math.max(1, h >> 1);
     const dst = new Float32Array(w * h);
     for (let j = 0; j < h; j++) {
-      const a = 2 * j * sw, b = Math.min(2 * j + 1, sh - 1) * sw;
+      const a = 2 * j * wide, b = Math.min(2 * j + 1, tall - 1) * wide;
       for (let i = 0; i < w; i++) {
-        const l = 2 * i, r = Math.min(l + 1, sw - 1);
-        let total = 0, n = 0;
-        for (const z of [src[a + l], src[a + r], src[b + l], src[b + r]]) if (z >= NODATA_LIMIT) { total += z; n++; }
-        dst[j * w + i] = n ? total / n : NODATA;
+        const l = 2 * i, r = Math.min(l + 1, wide - 1), nw = src[a + l], ne = src[a + r], sw = src[b + l], se = src[b + r];
+        dst[j * w + i] = nw >= NODATA_LIMIT && ne >= NODATA_LIMIT && sw >= NODATA_LIMIT && se >= NODATA_LIMIT ? (nw + ne + sw + se) / 4 : meanOf([nw, ne, sw, se]);
       }
     }
     levels.push({ data: dst, w, h });

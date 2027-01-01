@@ -7,7 +7,7 @@ import { openSamples } from './open-samples.js';
 
 export function registerProjectCommands(app) {
   const { project, view, commands, loader, session, history } = app;
-  const hasLayers = () => project.layers.length > 0;
+  const hasLayers = () => project.layers.length > 0, hasMap = () => !!project.epsg;             // hasMap：座標のない表のほかにも、レイヤがあるか
   const add = (what) => async () => loader.open(await pickFiles(what));
 
   commands.register('newProject', { label: '新規プロジェクト', icon: 'newProject', enabled: hasLayers, run: () => session.create() });
@@ -19,12 +19,12 @@ export function registerProjectCommands(app) {
 
   const { tools, zoomIn, zoomOut, pdfRange } = app.mapTools, using = (tool) => () => tools.isUsing(tool);
   commands.register('exportGeoPdf', { label: '地図をPDFにエクスポート（GeoPDF）', short: 'GeoPDF', icon: 'geoPdf', hint: '囲んだ範囲を、位置情報付きの PDF に保存します（2D のみ）',
-    enabled: () => hasLayers() && !!project.epsg && !view.is3d, checked: using(pdfRange), run: () => tools.toggle(pdfRange) });
+    enabled: () => hasMap() && !view.is3d, checked: using(pdfRange), run: () => tools.toggle(pdfRange) });
 
   commands.register('addData', { label: 'データを追加…', icon: 'addData', key: 'Ctrl+L', hint: 'ラスタ（.tif）・シェイプファイル（.shp・.zip）・GeoJSON・KML／KMZ・CSV（複数可）', run: add('data') });
   commands.register('addVector', { label: 'ベクタレイヤを追加…', icon: 'addVector', hint: 'シェイプファイル（.shp・.zip）・GeoJSON・KML／KMZ', run: add('vector') });
   commands.register('addRaster', { label: 'ラスタレイヤを追加…', icon: 'addRaster', hint: 'DEM・DSM・DCM・SLOPE・空中写真などの GeoTIFF（.tif）', run: add('raster') });
-  commands.register('addCsv', { label: 'CSVテキストレイヤを追加…', icon: 'addCsv', hint: '座標の入った表（.csv・.tsv・.txt）を、点のレイヤにします', run: async () => loader.open(await pickFiles('csv'), { withTexts: true }) });
+  commands.register('addCsv', { label: 'CSVテキストレイヤを追加…', icon: 'addCsv', hint: '表（.csv・.tsv・.txt）を、点のレイヤか、座標のない表として加えます', run: async () => loader.open(await pickFiles('csv'), { asCsv: true }) });
   commands.register('addSamples', { label: 'サンプルデータ…', icon: 'raster', hint: 'DEM・DSM・DCM・SLOPE・林種区分図', run: () => openSamples(loader) });
 
   commands.register('setCrs', { label: '地図の座標系…', icon: 'crs', hint: '平面直角座標系の系番号と測地系を選びます（ラスタがあるときは変えられません）',
@@ -39,12 +39,12 @@ export function registerProjectCommands(app) {
   commands.register('about', { label: 'YGIS について', icon: 'info', run: showAbout });
 
   // ---- 地図の表示 ----
-  commands.register('pan', { label: '地図を移動', icon: 'pan', hint: 'ドラッグで地図を動かします', enabled: hasLayers, checked: () => tools.isUsing(tools.idle), run: () => tools.use(null) });
-  commands.register('zoomInTool', { label: '拡大', icon: 'zoomIn', hint: 'クリックか、ドラッグで囲んで拡大します', enabled: hasLayers, checked: using(zoomIn), run: () => tools.toggle(zoomIn) });
-  commands.register('zoomOutTool', { label: '縮小', icon: 'zoomOut', hint: 'クリックした所を中心に縮小します', enabled: hasLayers, checked: using(zoomOut), run: () => tools.toggle(zoomOut) });
-  commands.register('zoomStepIn', { label: '1段階拡大', icon: 'zoomIn', key: '+', also: [';'], enabled: hasLayers, run: () => view.zoomBy(1 / 1.5) });
-  commands.register('zoomStepOut', { label: '1段階縮小', icon: 'zoomOut', key: '-', enabled: hasLayers, run: () => view.zoomBy(1.5) });
-  commands.register('zoomAll', { label: '全体表示', icon: 'zoomAll', key: '0', hint: '表示中のレイヤを、すべて収めます', enabled: hasLayers, run: () => view.zoomToAll() });
+  commands.register('pan', { label: '地図を移動', icon: 'pan', hint: 'ドラッグで地図を動かします', enabled: hasMap, checked: () => tools.isUsing(tools.idle), run: () => tools.use(null) });
+  commands.register('zoomInTool', { label: '拡大', icon: 'zoomIn', hint: 'クリックか、ドラッグで囲んで拡大します', enabled: hasMap, checked: using(zoomIn), run: () => tools.toggle(zoomIn) });
+  commands.register('zoomOutTool', { label: '縮小', icon: 'zoomOut', hint: 'クリックした所を中心に縮小します', enabled: hasMap, checked: using(zoomOut), run: () => tools.toggle(zoomOut) });
+  commands.register('zoomStepIn', { label: '1段階拡大', icon: 'zoomIn', key: '+', also: [';'], enabled: hasMap, run: () => view.zoomBy(1 / 1.5) });
+  commands.register('zoomStepOut', { label: '1段階縮小', icon: 'zoomOut', key: '-', enabled: hasMap, run: () => view.zoomBy(1.5) });
+  commands.register('zoomAll', { label: '全体表示', icon: 'zoomAll', key: '0', hint: '表示中のレイヤを、すべて収めます', enabled: hasMap, run: () => view.zoomToAll() });
   commands.register('zoomPrevious', { label: '直前の表示領域', icon: 'zoomPrevious', enabled: () => history.canBack, run: () => history.go(-1) });
   commands.register('zoomNext', { label: '次の表示領域', icon: 'zoomNext', enabled: () => history.canForward, run: () => history.go(1) });
   commands.register('toggle3d', { label: '2D ⇄ 3D 切り替え', icon: 'relief', key: '3', hint: '平面図と立体地形を切り替えます（DEM などのラスタが必要）', enabled: () => project.hasRelief, run: () => view.toggleMode() });

@@ -9,7 +9,7 @@ import { gridOf, isSmoothData, lookOf, madeText, makeRaster, outputOf, outsideOf
 /** 変換先が分かる、名前のうしろの文字 */
 export function tagOf(epsg) {
   const { kind, zone, datum } = getCrs(epsg);
-  return kind === 'plane' ? `${zone}系` : kind === 'utm' ? `UTM${zone}` : datum;
+  return kind === 'plane' ? `zone${zone}` : kind === 'utm' ? `utm${zone}` : datum.toLowerCase();
 }
 
 /** 変換元の座標系。chosen：「変換元の座標系」の欄の値（座標系の違うファイルをまとめて選んだときは null で、ファイルごとの情報を使う） */
@@ -25,15 +25,15 @@ export const warpRaster = {
   id: 'warpRaster', menu: 'raster', group: 'ラスタ管理', label: 'ラスタ投影変換', icon: 'warp', words: '再投影 座標系 CRS 系 平面直角 緯度経度 UTM ワープ メッシュ 解像度 リサンプリング オルソ gdalwarp',
   hint: 'ラスタの座標系やメッシュの大きさを変えて、新しい GeoTIFF を作ります',
   parameters: [
-    { id: 'raster', type: 'source', label: '入力ラスタ', items: rasterItems(), file: 'rasters', mixed: true, info: ['入力ラスタ', 'DEM・DSM・陰影図などの数値のラスタと、空中写真・オルソ画像を変換できます。', '「ファイル…」で何枚もまとめて選ぶと、1枚ずつ変換します。'] },
+    { id: 'raster', type: 'source', label: '入力レイヤ', items: rasterItems(), file: 'rasters', mixed: true, info: ['入力レイヤ', 'DEM・DSM・陰影図などの数値のラスタと、空中写真・オルソ画像を変換できます。', '「ファイル…」で何枚もまとめて選ぶと、1枚ずつ変換します。'] },
     { id: 'from', type: 'crs', label: '変換元の座標系', of: 'raster', geographic: true, others: true },
     { id: 'to', type: 'crs', label: '変換先の座標系', geographic: true, others: true, value: ({ raster, from }, project) => targetOf(raster?.layers, from, project),
       info: ['変換先の座標系', '平面直角座標系に変換すると、地図に重ねられます。', 'JGD2000 と JGD2011 の間の、地震による地面の動き（場所により数 cm〜数 m）は補正しません。'] },
     { id: 'cell', type: 'number', label: 'セルの大きさ（m）', value: null, forgets: true, min: 0.01, max: 10000, blank: 0, choices: [0.5, 1, 2, 5, 10], unit: 'm', shown: ({ to }) => !isGeographic(to),
       example: ({ raster, from, to }) => (raster ? `自動（${short(planOf(raster.layers[0], { from, to, cell: 0 }).rx)} m）` : '自動'),
-      info: ['セルの大きさ', '空欄にすると、もとのメッシュと、ほぼ同じ大きさにします。', '座標系を変えずに、メッシュの大きさだけを変えることもできます。'] },
+      info: ['セルの大きさ', '空欄にすると、元のメッシュと、ほぼ同じ大きさにします。', '座標系を変えずに、メッシュの大きさだけを変えることもできます。'] },
     { id: 'method', type: 'choice', label: '値の決め方', value: '', forgets: true, options: ({ raster }) => [['', `自動${raster ? `（${isSmoothData(raster.layers[0]) ? 'なめらかに補間' : '一番近いセルの値'}）` : ''}`], ['smooth', 'なめらかに補間（標高・写真）'], ['nearest', '一番近いセルの値（陰影図・区分図）']],
-      info: ['値の決め方', 'なめらかに補間：まわりの4セルから、間の値を求めます（バイリニア）。', '一番近いセルの値：もとの値を、そのまま使います（ニアレストネイバー）。'] },
+      info: ['値の決め方', 'なめらかに補間：まわりの4セルから、間の値を求めます（バイリニア）。', '一番近いセルの値：元の値を、そのまま使います（ニアレストネイバー）。'] },
     { id: 'name', type: 'name', label: ({ raster }) => (raster?.layers.length > 1 ? '名前のうしろに付ける文字' : '名前'), value: ({ raster, to }) => (raster ? `${raster.layers.length > 1 ? '' : raster.name}_${tagOf(to)}` : '') },
   ],
   note(values, project) {

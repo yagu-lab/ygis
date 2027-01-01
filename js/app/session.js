@@ -79,19 +79,13 @@ export class Session extends Emitter {
       }
       await writeTarget(target, new Blob([encodeProject(this.project, this.view, this.measuring.settings, this.book.encode())], { type: 'application/json' }));
       this.#setTarget(target);
-      notify('success', 'プロジェクトを保存しました', savedName(target));
-      this.#warnUnsavedEdits();
+      const { layer, dirty } = this.editor;                       // レイヤの編集内容は、プロジェクトの保存では保存されない
+      notify(dirty ? 'info' : 'success', 'プロジェクトを保存しました', [savedName(target), dirty && `「${layer.name}」の編集は、まだ保存していません。「レイヤ保存」で、シェイプファイルに保存されます。`]);
       return true;
     } catch (error) {
       notify('error', 'プロジェクトを保存できませんでした', explain(error));
       return false;
     }
-  }
-
-  /** プロジェクトの保存では、レイヤの編集内容は保存されないことを知らせる */
-  #warnUnsavedEdits() {
-    const { layer, dirty } = this.editor;
-    if (dirty) notify('info', `「${layer.name}」の編集は、まだ保存していません`, '「レイヤ保存」で、シェイプファイルに保存されます。');
   }
 
   // ---- 開く ----
@@ -126,10 +120,12 @@ export class Session extends Emitter {
     if (extras.length) await loader.repair(extras);
     if (data.view) view.setState(data.view); else view.zoomToAll();
     this.#mark(false);
-    if (this.missing.length) await this.repair(data.view);
-    else notify('success', 'プロジェクトを開きました', this.name);
-    if (data.lost) notify('warning', '読み取れないレイヤがありました', `${data.lost} 件のレイヤは、記録が壊れているため開けませんでした。`);
-    if (data.newGround?.length) notify('info', '3D と計測に使う DEM が増えました', `「${data.newGround.join('」「')}」も地面になります（Ver.0.33 からの変更）。使わないものは、「種類」を OTHER にしてください。`);
+    const notes = [
+      data.lost > 0 && `${data.lost} 件のレイヤは、記録が壊れているため開けませんでした。`,
+      data.newGround?.length > 0 && `「${data.newGround.join('」「')}」も、3D と計測に使う地面になります（Ver.0.33 からの変更）。使わないものは、「種類」を OTHER にしてください。`,
+    ].filter(Boolean), isWhole = !this.missing.length;
+    if (!isWhole) await this.repair(data.view);
+    if (isWhole || notes.length) notify(data.lost ? 'warning' : notes.length ? 'info' : 'success', 'プロジェクトを開きました', [this.name, ...notes]);
   }
 
   /** 覚えている参照から元ファイルを開き、読み込む組にする */

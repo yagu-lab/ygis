@@ -6,11 +6,11 @@
 import { explain, Problem } from './problem.js';
 
 /**
- * 1つの仕事を頼む → 結果。worker は、終わったら片づけて、作業用のメモリをすぐに返す。
+ * 1つの仕事を頼む → 結果。worker は、終わったら片づけて、作業用のメモリをすぐに返す（keeps なら片づけず、続けて次の仕事を頼める）。
  * progress = { onProgress(文字, 0〜1), signal }、transfer：写さずに渡すもの、
  * answer(尋ねられたこと) → 値の表（受ける側が ask で尋ねてきたときに答える関数。答えは、写さずに渡す）
  */
-export async function ask(worker, order, { onProgress, signal }, { transfer = [], answer } = {}) {
+export async function ask(worker, order, { onProgress, signal }, { transfer = [], answer, keeps = false } = {}) {
   let stop;
   try {
     signal.throwIfAborted();
@@ -32,7 +32,7 @@ export async function ask(worker, order, { onProgress, signal }, { transfer = []
     });
   } finally {
     signal.removeEventListener('abort', stop);
-    worker.terminate();
+    if (!keeps) worker.terminate();
   }
 }
 
@@ -40,7 +40,7 @@ export async function ask(worker, order, { onProgress, signal }, { transfer = []
 export const stage = ({ onProgress, signal }, from, to) => ({ signal, onProgress: (text, ratio) => onProgress(text, from + (to - from) * ratio) });
 
 /**
- * 頼まれた仕事をする（Web Worker の中で、1度だけ呼ぶ）。
+ * 頼まれた仕事をする（Web Worker の中で、1度だけ呼ぶ。仕事は、頼まれるたびにする）。
  * work(仕事の内容, { report(文字, 0〜1), ask(尋ねること) → 答え }) → { value（結果）, transfer（写さずに渡すもの。省ける） }
  * reasonOf(エラー) → 画面に出す理由。エラーに付けた印 marks（{ 名前: 値 }）も、頼んだ側に渡る
  */

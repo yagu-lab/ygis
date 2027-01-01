@@ -15,7 +15,7 @@ const STORAGE = { shp: 'ESRI Shapefile', geojson: 'GeoJSON', json: 'GeoJSON', km
 
 /** 種類ごとの情報 */
 export function layerInfo(layer, project) {
-  const sections = { dem: rasterInfo, photo: photoInfo, vector: vectorInfo, tile: tileInfo, flow: flowInfo }[layer.type](layer, project);
+  const sections = { dem: rasterInfo, photo: photoInfo, vector: vectorInfo, table: tableInfo, tile: tileInfo, flow: flowInfo }[layer.type](layer, project);
   if (layer.credit) sections[0][1].push(['出典', layer.credit]);
   const twins = layer.data ? project.layers.filter((l) => l !== layer && l.data === layer.data) : [];
   if (twins.length) sections[0][1].push(['同じデータのレイヤ', `${twins.map((l) => l.name).join('、')}（複製したもの）`]);
@@ -94,6 +94,11 @@ function vectorInfo(layer) {
   ];
 }
 
+const tableInfo = (layer) => [
+  ['一般情報', [['名前', layer.name], ...fileRows(layer)]],
+  ['プロバイダからの情報', [['種類', '表（座標なし）'], ['文字コード', ENCODINGS[layer.data.encoding]], ['行の数', num(layer.features.length)], ['フィールド', layer.fields.map((f) => f.name).join('、')]]],
+];
+
 const tileInfo = (layer) => [
   ['一般情報', [['名前', layer.name], ...(layer.trouble ? [['⚠ 状態', layer.trouble]] : [])]],
   ['プロバイダからの情報', [['種類', 'XYZ タイル（背景図）'], ['URL', layer.url], ['ズームレベル', `${layer.min} 〜 ${layer.max}`]]],
@@ -104,7 +109,7 @@ function flowInfo({ name, grounds, within, field, trouble }, { layers }) {
   const nameOf = (uid) => layers.find((layer) => layer.uid === uid)?.name;
   return [
     ['一般情報', [['名前', name], ['種類', '水の流れ（画面だけの表示）'], ...(trouble ? [['⚠ 状態', trouble]] : [])]],
-    ['もとのデータ', [['DEM', grounds.map((uid) => nameOf(uid) ?? '（見つかりません）').join('、')], ['解析範囲', nameOf(within?.uid) ? `${nameOf(within.uid)}${within.picks ? `（${num(within.picks.length)} 件の地物）` : ''}` : 'DEM 全体'], ...(field ? [['計算の細かさ', `${short(field.rx)} × ${short(field.ry)} m`]] : [])]],
+    ['元のデータ', [['DEM', grounds.map((uid) => nameOf(uid) ?? '（見つかりません）').join('、')], ['解析範囲', nameOf(within?.uid) ? `${nameOf(within.uid)}${within.picks ? `（${num(within.picks.length)} 件の地物）` : ''}` : 'DEM 全体'], ...(field ? [['計算の細かさ', `${short(field.rx)} × ${short(field.ry)} m`]] : [])]],
   ];
 }
 

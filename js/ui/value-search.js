@@ -1,6 +1,6 @@
 /**
  * 属性検索：フィールドの値や、計測値（面積・長さなど）の条件に合う地物を選ぶ。
- *  「かんたん」は、条件を1行ずつ選んで作る。「式」は、自分で書く。「かんたん」から切り替えると、作った条件が、式になって入る。
+ *  「簡 単」は、条件を1行ずつ選んで作る。「式」は、自分で書く。「簡 単」から切り替えると、作った条件が、式になって入る。
  */
 import { evaluator } from '../analysis/evaluate.js';
 import { MEASURES } from '../analysis/expression.js';
@@ -12,8 +12,8 @@ import { option, segmented } from './dialog.js';
 import { h } from './dom.js';
 import { nameInFormula, partsButton } from './expression-parts.js';
 import { fieldInput } from './field-input.js';
+import { choicesButton } from './form-parts.js';
 import { icon } from './icons.js';
-import { opensMenu } from './menu.js';
 import { layerSelect, openSearch, searchable, searchField } from './search-window.js';
 
 const FRAME = { title: '属性検索', key: 'valueSearch', size: [520, 430] };
@@ -63,7 +63,7 @@ function conditionRow(layer, changed, remove) {
     }
     input = fieldInput(kind === 'number' ? NUMBER : field, null);
     input.node.setAttribute('aria-label', '値');
-    value.replaceChildren(input.node, ...(column >= 0 && kind !== 'bool' && kind !== 'date' ? [opensMenu(h('button', { type: 'button', title: '入っている値から選ぶ', 'aria-label': '入っている値から選ぶ' }, '▾'), values)] : []));
+    value.replaceChildren(input.node, ...(column >= 0 && kind !== 'bool' && kind !== 'date' ? [choicesButton('入っている値から選ぶ', values)] : []));
   };
   const showTest = () => { value.hidden = !tests()[test.value][1].length; };
   subject.addEventListener('input', () => { showSubject(); showTest(); });
@@ -82,7 +82,7 @@ function conditionRow(layer, changed, remove) {
 
 export function searchValues(app) {
   const { project, results } = app, layers = searchable(project), target = layerSelect(layers, project.selected);
-  let rows = [], mode = 'easy', given = '';                          // given：「かんたん」から写した式
+  let rows = [], mode = 'easy', given = '';                          // given：「簡 単」から写した式
   const list = h('div.conditions'), joint = h('select', { 'aria-label': '条件の組み合わせ' }, option('and', 'すべてに合う'), option('or', 'どれかに合う'));
   const formula = h('textarea.formula', { rows: 4, spellcheck: false, autocomplete: 'off', 'aria-label': '式' });
 
@@ -101,7 +101,7 @@ export function searchValues(app) {
   const easy = h('div.search-page', {}, list, h('div.condition-foot', {}, h('button', { type: 'button', onclick: () => { addRow(); changed(); } }, '＋ 条件を追加'), joint));
   const own = h('div.search-page', {}, formula, h('div', {}, partsButton(formula, () => target.layer, SAMPLES, (insert) => [{ label: '入っている値', items: () => target.layer.fields.map(({ name }, k) => ({ label: name,
     items: () => splitByValue(target.layer.features, k).filter(({ value }) => value).map(({ value }) => ({ label: value, run: () => insert(isNumeric(target.layer.fields[k]) ? value : written(value)) })) })) }])));
-  const modes = segmented('条件の作り方', [['easy', 'かんたん'], ['formula', '式']], (next) => { mode = next; showMode(); changed(); });
+  const modes = segmented('条件の作り方', [['easy', '簡 単'], ['formula', '式']], (next) => { mode = next; showMode(); changed(); });
   const showMode = () => {
     modes.sync(mode);
     easy.hidden = mode !== 'easy';
@@ -126,8 +126,8 @@ export function searchValues(app) {
   restart();
   showMode();
   const changed = openSearch({ ...FRAME, read: () => ({ layer: target.layer, start }), nodes: [
-    searchField('レイヤ', target.input),
-    searchField('条件', modes.node, '「かんたん」は、フィールドの値や計測値の条件を、並べて作ります。「式」に切り替えると、作った条件が式になって入り、続きを自由に書けます。',
+    searchField('入力レイヤ', target.input, 'この中から、条件に合う地物を選びます。'),
+    searchField('条件', modes.node, '「簡 単」は、フィールドの値や計測値の条件を、並べて作ります。「式」に切り替えると、作った条件が式になって入り、続きを自由に書けます。',
       '文字の大文字・小文字は、「含む」「で始まる」では区別しません。空欄の地物は、「が空欄」で選びます（「等しくない」「含まない」には入りません）。',
       '式では、= <> > < >= <=、like（% は何文字でも、_ は1文字）、in (…)、is null、and、or、not と、フィールド計算と同じ関数・計測値が使えます。'),
     easy, own,

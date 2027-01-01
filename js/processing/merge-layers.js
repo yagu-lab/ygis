@@ -7,7 +7,7 @@ import { inTurns } from '../core/turns.js';
 import { uniqueNames } from '../io/columns.js';
 import { GEOMETRY_NAMES, isNumeric, isWhole } from '../layers/vector-layer.js';
 import { epsgOf } from './areas.js';
-import { crsProblem, FORMAT, heightNote, shortenedNote, vectorItems, vectorSet } from './vectors.js';
+import { crsProblem, FORMAT, heightNote, renamedNote, vectorItems, vectorSet } from './vectors.js';
 
 const ORIGIN = 'レイヤ';                         // 元のレイヤの名前を入れるフィールド
 const idOf = (name) => name.normalize('NFKC').trim().toUpperCase();
@@ -52,24 +52,24 @@ function attributesOf(given, withOrigin) {
   return kept.get(given).value;
 }
 
-/** 書き出す座標系：座標系の分かっている、1つ目のレイヤのもの */
+/** 書き出す座標系：基準（1つ目）のレイヤのもの。分からなければ、分かっているもの */
 const targetOf = (layers, project) => layers.map(({ epsg }) => epsg).find(Boolean) ?? epsgOf(layers[0], project.epsg);
 
 export const mergeLayers = {
   id: 'mergeLayers', menu: 'vector', group: 'ベクタ管理', label: 'ベクタレイヤのマージ', icon: 'mergeLayers', words: '結合 統合 つなげる まとめる 合体 シェイプファイル GeoJSON',
   hint: '同じ種類（点・線・面）のレイヤを、1つにつなげて、新しいファイルを作ります',
   parameters: [
-    { id: 'layers', type: 'layers', label: 'つなげるレイヤ', items: vectorItems, file: 'shapes',
-      info: ['つなげるレイヤ', '点・線・面の同じものを選びます。座標系と見た目は、はじめにチェックを付けたレイヤのものになります。', '名前の同じフィールドは、1つにまとめます。片方にしかないフィールドは、もう片方の地物では空欄になります。'] },
+    { id: 'layers', type: 'layers', label: '入力レイヤ', items: vectorItems, file: 'shapes',
+      info: ['入力レイヤ', '点・線・面の同じものを、2つ以上選びます。レイヤパネルで選んでいるレイヤには、はじめからチェックが付きます。', '基準：できあがりの座標系と見た目（シンボル）を、どのレイヤのものにするかの印です。', '名前の同じフィールドは、1つにまとめます。片方にしかないフィールドは、もう片方の地物では空欄になります。'] },
     { id: 'origin', type: 'check', label: '元のレイヤの名前を、属性に加える', value: true },
     FORMAT,
-    { id: 'name', type: 'name', label: '名前', value: ({ layers }) => (layers ? `${layers.name}_マージ` : '') },
+    { id: 'name', type: 'name', label: '名前', value: ({ layers }) => (layers ? `${layers.name}_mrg` : '') },
   ],
   note({ layers: given, origin, format }, project) {
     const { groups, layers } = given, epsg = targetOf(layers, project), moved = layers.filter((layer) => epsgOf(layer, epsg) !== epsg).map((layer) => layer.name), attributes = attributesOf(given, origin);
     return [`${GEOMETRY_NAMES[layers[0].geometry]} ${groups.map(({ features }) => num(features.length)).join(' ＋ ')} ＝ ${num(attributes.rows.length)} 件`,
       moved.length && `${getCrs(epsg).short} に変換するレイヤ：${moved.join('、')}`, attributes.mixed.length && `数字と文字などが混ざるため、文字にするフィールド：${attributes.mixed.join('、')}`,
-      format === 'shp' && shortenedNote(attributes), heightNote(layers)].filter(Boolean).join('\n');
+      format === 'shp' && renamedNote(attributes), heightNote(layers)].filter(Boolean).join('\n');
   },
   check: ({ layers: { layers } }, project) => crsProblem(layers, project),
   async run({ layers: given, origin, format, name }, { project, ...progress }) {

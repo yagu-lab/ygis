@@ -11,7 +11,7 @@ const LARGEST = 2 ** 32 - 1;           // ファイルの大きさの上限（TI
 const SIZES = { 2: 1, 3: 2, 4: 4, 12: 8 };          // 型の番号（文字・16ビット整数・32ビット整数・64ビット小数）→ バイト数
 
 /** 値の型。table：値の並びの種類、bits：1つの値のビット数、format：TIFF の番号（1 整数、3 小数）、difference：左隣との差にしてから圧縮するか（整数の画像が、小さくなる） */
-export const TYPES = {
+const TYPES = {
   Float32: { table: Float32Array, bits: 32, format: 3 },
   Byte: { table: Uint8Array, bits: 8, format: 1, difference: true },
 };

@@ -43,7 +43,9 @@ body {
   overflow: hidden;
   -webkit-user-select: none;
   user-select: none;
+  caret-color: transparent;    /* 文字を選べる所（お知らせなど）を押しても、入力の印（|）を出さない */
 }
+input, textarea { caret-color: auto; }
 h1, h2, h3, h4, p, ul { margin: 0; padding: 0; }
 h1, h2, h3, h4, strong, summary { text-wrap: balance; }
 ul { list-style: none; }
@@ -192,9 +194,13 @@ dialog select { max-width: 100%; }
 .tool-input { display: flex; gap: 6px; }
 .tool-input > :first-child { flex: 1; min-width: 0; }
 .tool-input > :not(:first-child) { flex: none; white-space: nowrap; }
+.choices { flex: none; padding-inline: 5px; }
 .field > .small:empty { display: none; }
 .key-pairs { display: grid; gap: 6px; }
 .key-pair { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr) 26px; align-items: center; gap: 6px; }
+.key-pair .small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.layer-check { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 14px; }
+.layer-check:not(.chosen) > :last-child { visibility: hidden; }        /* 「基準」の印は、選んだレイヤにだけ出す */
 .check-list .small { margin-left: auto; white-space: nowrap; }
 .check-list .check > span:not(.small) { min-width: 0; overflow-wrap: anywhere; }
 .check-tools { display: flex; gap: 6px; }
@@ -246,7 +252,6 @@ dialog select { max-width: 100%; }
 .condition { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr) minmax(0, 1.2fr) 26px; align-items: center; gap: 6px; }
 .condition-value { display: flex; grid-column: 3; gap: 3px; }
 .condition-value > :first-child { flex: 1; min-width: 0; }
-.condition-value > button { flex: none; padding-inline: 5px; }
 .condition > .icon-button { grid-column: 4; }
 .condition-foot { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px; }
 .search-foot { display: flex; flex: none; flex-wrap: wrap; align-items: center; gap: 6px 16px; padding: 9px 18px 0; border-top: 1px solid var(--line-soft); }

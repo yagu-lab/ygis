@@ -1,4 +1,5 @@
 /** コマンドの登録：編集・選択・計測 */
+import { hasRows } from '../layers/layer-node.js';
 import { notify } from '../ui/messages.js';
 import { searchPlaces } from '../ui/place-search.js';
 import { searchable } from '../ui/search-window.js';
@@ -8,7 +9,7 @@ import { FeatureClipboard } from './feature-clipboard.js';
 export function registerEditCommands(app) {
   const { project, view, commands, selection, editor } = app;
   const { tools, select, identify, measure, profile, draw, vertices, move, rotate, ring, fill, unring, split } = app.mapTools, { digitizing } = app, clipboard = new FeatureClipboard(project, editor, selection);
-  const hasLayers = () => project.layers.length > 0, using = (tool) => () => tools.isUsing(tool);
+  const hasMap = () => !!project.epsg, using = (tool) => () => tools.isUsing(tool);
   const editing = () => !!editor.layer, chosen = () => [...selection.features], isVector = () => project.selected?.type === 'vector';
 
   const startEditing = (layer) => {
@@ -50,8 +51,8 @@ export function registerEditCommands(app) {
   commands.register('removeField', { label: 'フィールド削除…', icon: 'removeField', enabled: () => !!editor.layer?.fields.length, run: () => editor.removeFields() });
 
   // ---- 選択 ----
-  const target = () => (isVector() ? project.selected : selection.layer);
-  commands.register('select', { label: '地物を選択', icon: 'select', hint: 'クリックで1つ、ドラッグで範囲を選びます（Shift で追加）', enabled: hasLayers, checked: using(select), run: () => tools.toggle(select) });
+  const target = () => (hasRows(project.selected) ? project.selected : selection.layer);
+  commands.register('select', { label: '地物を選択', icon: 'select', hint: 'クリックで1つ、ドラッグで範囲を選びます（Shift で追加）', enabled: hasMap, checked: using(select), run: () => tools.toggle(select) });
   commands.register('selectAll', { label: 'すべての地物を選択', icon: 'selectAll', key: 'Ctrl+A', enabled: () => !!target()?.features.length, run: () => selection.set(target(), target().features) });
   commands.register('selectInvert', { label: '選択を反転', icon: 'selectInvert', enabled: () => !!target()?.features.length, run: () => {
     const layer = target(), now = selection.layer?.data === layer.data ? selection.features : new Set();
@@ -64,12 +65,12 @@ export function registerEditCommands(app) {
   commands.register('zoomSelection', { label: '選択地物へズーム', icon: 'zoomSelection', enabled: () => chosen().some((f) => f.box), run: () => view.zoomTo(selection.extent) });
 
   // ---- 調べる・測る ----
-  const measuring = (geometry) => ({ enabled: hasLayers, checked: () => tools.isUsing(measure) && measure.geometry === geometry, run: () => {
+  const measuring = (geometry) => ({ enabled: hasMap, checked: () => tools.isUsing(measure) && measure.geometry === geometry, run: () => {
     if (measure.geometry !== geometry) measure.setGeometry(geometry); else if (tools.isUsing(measure)) { tools.use(null); return; }
     tools.use(measure);
   } });
-  commands.register('identify', { label: '地物情報表示', short: '地物情報', icon: 'identify', key: 'I', hint: 'クリックした地物の、距離・面積・勾配と属性を見ます', enabled: hasLayers, checked: using(identify), run: () => tools.toggle(identify) });
-  commands.register('measure', { label: '距離・面積を測る', short: '計測', icon: 'measure', key: 'M', hint: '線や面を描いて、水平と斜面（DEM の地形）の距離・面積を測ります', enabled: hasLayers, checked: using(measure), run: () => tools.toggle(measure) });
+  commands.register('identify', { label: '地物情報表示', short: '地物情報', icon: 'identify', key: 'I', hint: 'クリックした地物の、距離・面積・勾配と属性を見ます', enabled: hasMap, checked: using(identify), run: () => tools.toggle(identify) });
+  commands.register('measure', { label: '距離・面積を測る', short: '計測', icon: 'measure', key: 'M', hint: '線や面を描いて、水平と斜面（DEM の地形）の距離・面積を測ります', enabled: hasMap, checked: using(measure), run: () => tools.toggle(measure) });
   commands.register('measureLine', { label: '線を測る（水平距離・斜距離・勾配）', ...measuring('line') });
   commands.register('measureArea', { label: '面を測る（水平面積・斜面積・周囲長）', ...measuring('polygon') });
   commands.register('profile', { label: '縦断面図（1:1）', short: '断面(1:1)', icon: 'profile', hint: '選択中の線か、地図に描いた線の断面を、実際の角度のまま表示します', enabled: () => project.hasDem, checked: using(profile), run: () => {

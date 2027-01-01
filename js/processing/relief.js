@@ -12,7 +12,7 @@ const planOf = ({ dem: { layers: [raster] }, epsg }, form) => ({ ...gridOf(raste
 const relief = (form, { parameters, info, ...tool }) => ({
   menu: 'raster', group: 'ラスタ解析',
   parameters: [
-    { id: 'dem', type: 'source', label: 'もとにする DEM', items: rasterItems(hasHeights, ['dem', 'dsm']), file: 'rasters', one: true, info: ['もとにする DEM', ...info, PARTED] },
+    { id: 'dem', type: 'source', label: '入力レイヤ（DEM）', items: rasterItems(hasHeights, ['dem', 'dsm']), file: 'rasters', one: true, info: ['入力レイヤ', ...info, PARTED] },
     unknownCrs('dem'), ...parameters,
   ],
   note(values, project) { const out = planOf(values, form); return [`できあがり：${sizeText(out)}`, outsideOf(out.epsg, project)].filter(Boolean).join('\n'); },
@@ -31,7 +31,7 @@ export const hillshade = relief(SHADES, {
     { id: 'azimuth', type: 'number', label: '光の方位（°）', value: 315, min: 0, max: 360, choices: [315, 0, 45, 270], unit: '°', info: ['光の方位', '光の来る方角を、北から時計回りの角度で決めます。315 は北西です。'] },
     { id: 'altitude', type: 'number', label: '光の高さ（°）', value: 45, min: 1, max: 90, choices: [30, 45, 60], unit: '°', info: ['光の高さ', '地平線からの角度です。低くすると、影が濃くなります。'] },
     { id: 'stretch', type: 'number', label: '高さの強調（倍）', value: 1, min: 0.1, max: 20, choices: [1, 1.5, 2, 3], unit: '倍', info: ['高さの強調', '大きくすると、ゆるい起伏も、はっきり見えます。'] },
-    { id: 'name', type: 'name', label: '名前', value: ({ dem }) => (dem ? `${dem.name}_陰影図` : '') },
+    { id: 'name', type: 'name', label: '名前', value: ({ dem }) => (dem ? `${dem.name}_shade` : '') },
   ],
   async run(values, progress) {
     const { dem: { layers }, azimuth, altitude, stretch } = values, out = planOf(values, SHADES), { file } = await makeRaster('shade', layers, out.epsg, { out, azimuth, altitude, stretch }, progress);
@@ -44,7 +44,7 @@ export const slope = relief(NUMBERS, {
   hint: '斜面の傾きを計算して、傾斜で色分けしたラスタ（GeoTIFF）を作ります', info: ['となりのセルとの高さの差から、傾きを求めます。森林や地面の傾斜を見るときは、DSM ではなく DEM を選びます。'],
   parameters: [
     { id: 'percent', type: 'choice', label: '傾きの表し方', value: false, options: () => [[false, '度（°）'], [true, 'パーセント（％）']], info: ['傾きの表し方', '45° が 100 ％です。', '初めの色分けの境界は、15・25・35・45°（％では 27・47・70・100 ％）です。「プロパティ」パネルで変えられます。'] },
-    { id: 'name', type: 'name', label: '名前', value: ({ dem, percent }) => (dem ? `${dem.name}_傾斜${percent ? '％' : ''}` : '') },
+    { id: 'name', type: 'name', label: '名前', value: ({ dem, percent }) => (dem ? `${dem.name}_slope${percent ? 'pct' : ''}` : '') },
   ],
   async run(values, progress) {
     const { dem: { layers }, percent } = values, out = planOf(values, NUMBERS), { file } = await makeRaster('slope', layers, out.epsg, { out, isPercent: percent }, progress);

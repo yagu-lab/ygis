@@ -88,7 +88,7 @@ const TASKS = {
     return { made, dropped: overlay.dropped };
   },
 
-  /** まわりに広げた（内側へ縮めた）面。distances：地物ごとの幅 m（0 なら作らない。負なら内側へ）、isMerged：重なり合うものを1つに溶かすか、isFlat・isBand：overlay.js の buffer */
+  /** まわりに広げた（内側へ縮めた）面。distances：地物ごとの幅 m（0 なら作らない。負なら内側へ）、isMerged：重なり合うものを1つに融合するか、isFlat・isBand：overlay.js の buffer */
   buffer([figures], { distances, isMerged, isFlat, isBand, toOwn, report }) {
     const wanted = figures.filter(({ index }) => distances[index]), overlay = new Overlay(toOwn), options = { isFlat, isBand };
     if (isMerged) return { made: wanted.length ? overlay.dissolve(new Finder(wanted).list.map((figure) => [figure, distances[figure.index]]), options, report).map((shape) => ({ shape })) : [] };

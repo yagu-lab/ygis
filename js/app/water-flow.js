@@ -3,7 +3,7 @@ import { explain } from '../core/problem.js';
 import { hasHeights } from '../layers/dem-layer.js';
 import { FlowLayer } from '../layers/flow-layer.js';
 
-const NO_GROUND = 'もとの DEM がありません。';
+const NO_GROUND = '元の DEM がありません。';
 const PAUSE_MS = 400;                  // 範囲の面を編集している間は、手が止まるのを、これだけ待ってから作り直す
 
 export class WaterFlow {

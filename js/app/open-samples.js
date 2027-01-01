@@ -47,5 +47,5 @@ export async function openSamples(loader) {
   notify('success', added.length > 1 ? `サンプルデータを ${added.length} 件読み込みました` : `「${added[0].name}」を読み込みました`, [
     has('dem') && '「2D ⇄ 3D」で、立体に切り替わります',
     !project.hasDem && '3D と計測には、サンプルDEM も必要です',
-  ].filter(Boolean));
+  ].filter(Boolean), loader.wayTo(added));
 }

@@ -12,9 +12,9 @@ const named = (rasters, ...kinds) => `"${kinds.map((kind) => rasters.find(({ lay
 /** ひな型：式と、結果の種類（関数なら、式で使うラスタから決める） */
 const PATTERNS = {
   dcm: { label: 'DCM（樹冠高）＝ DSM − DEM', formula: (rasters) => `max(${named(rasters, 'dsm')} - ${named(rasters, 'dem')}, 0)`, name: () => 'DCM' },
-  raise: { label: '標高のかさ上げ・かさ下げ', formula: (rasters) => `${named(rasters, 'dem', 'dsm')} + 1`, name: (first) => `${first}_かさ上げ` },
-  pick: { label: '条件に合う所だけを抜き出す', formula: (rasters) => { const name = named(rasters, 'slope', 'dcm', 'dem', 'dsm'); return `if(${name} >= 30, ${name}, null)`; }, name: (first) => `${first}_抜き出し` },
-  free: { label: '自由に書く', formula: () => '', name: (first) => `${first}_演算` },
+  raise: { label: '標高のかさ上げ・かさ下げ', formula: (rasters) => `${named(rasters, 'dem', 'dsm')} + 1`, name: (first) => `${first}_raise` },
+  pick: { label: '条件に合う所だけを抜き出す', formula: (rasters) => { const name = named(rasters, 'slope', 'dcm', 'dem', 'dsm'); return `if(${name} >= 30, ${name}, null)`; }, name: (first) => `${first}_pick` },
+  free: { label: '自由に書く', formula: () => '', name: (first) => `${first}_calc` },
 };
 
 /** 結果の種類の見当：DSM と DEM からは DCM、1枚だけのかさ上げと抜き出しは、もとと同じ。ほかは OTHER */
@@ -67,6 +67,6 @@ export const calculate = {
   isExport: ({ formula, epsg }, project) => formula.layers.length > 0 && !!outsideOf(crsOf(formula, epsg), project),
   async run(values, progress) {
     const { formula: { text, layers, names }, kind } = values, out = planOf(values), { file, lost } = await makeRaster('calculate', layers, out.epsg, { out, formula: text, names, smooths: layers.map(isSmoothData) }, progress);
-    return { sets: [{ files: { tif: file }, kind: kind || kindOf(values) }], summary: madeText(file, out), warning: lost && ['値の小さすぎるセルがあります', `答えが −9000 より小さい ${num(lost)} セルを、「データなし」にしました。式を確かめてください。`] };
+    return { sets: [{ files: { tif: file }, kind: kind || kindOf(values) }], summary: madeText(file, out), warning: lost && `答えが −9000 より小さい ${num(lost)} セルを、「データなし」にしました。式を確かめてください。` };
   },
 };

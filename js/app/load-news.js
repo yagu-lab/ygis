@@ -8,18 +8,33 @@ import { GEOMETRY_NAMES } from '../layers/vector-layer.js';
 import { notify } from '../ui/messages.js';
 import { chooseLayerCrs } from './layer-crs.js';
 
-export const NO_TABLE = '属性（.dbf）がないため、番号のフィールド「id」を付けました';
+const NO_TABLE = '属性（.dbf）がないため、番号のフィールド「id」を付けました';
 const sizeOf = ({ extent: [west, south, east, north] }) => `東西 ${num(east - west)} m × 南北 ${num(north - south)} m`;
 /** 座標系の情報がなく、見当をつけたときの説明と、直すボタン */
-export const assumed = (layer) => (layer.epsg === 4326 ? '座標系の情報がないため、緯度・経度とみなしました' : '座標系の情報がないため、地図と同じとみなしました');
-export const recrs = (layer, loader) => ['座標系を選び直す…', () => chooseLayerCrs(layer, loader)];
+const assumed = (layer) => (layer.epsg === 4326 ? '座標系の情報がないため、緯度・経度とみなしました' : '座標系の情報がないため、地図と同じとみなしました');
+const recrs = (layer, loader) => ['座標系を選び直す…', () => chooseLayerCrs(layer, loader)];
 
-/** 読み込んだものを、まとめて1枚で知らせる。news = newsOf の結果の一覧 */
-export function announce(news) {
-  if (!news.length) return;
-  const isOne = news.length === 1, notes = [...new Set(news.flatMap((item) => item.notes))], kind = news.some(({ isWarning }) => isWarning) ? 'warning' : notes.length ? 'info' : 'success';
-  const actions = isOne ? news[0].actions : news.flatMap(({ name, actions: list }) => list.map(([label, run]) => [`${name}：${label}`, run]));
-  notify(kind, isOne ? '読み込みました' : `${news.length} 件のデータを読み込みました`, [...news.map(({ about }) => about), ...notes], actions);
+/** 読み込んだもの news（newsOf の結果の一覧）の説明を、1枚分にまとめる → { kind, lines, actions } */
+export function gather(news) {
+  const notes = [...new Set(news.flatMap((item) => item.notes))];
+  return {
+    kind: news.some(({ isWarning }) => isWarning) ? 'warning' : notes.length ? 'info' : 'success', lines: [...news.map(({ about }) => about), ...notes],
+    actions: news.length === 1 ? news[0].actions : news.flatMap(({ name, actions }) => actions.map(([label, run]) => [`${name}：${label}`, run])),
+  };
+}
+
+/**
+ * 読み込みの結果を知らせる：読み込めたものは1枚に、読み込めなかったものも1枚にまとめる。
+ * failures：読み込めなかったもの [[名前, 理由]…]、damaged：直したレイヤのうち、ファイルが壊れていたものの説明、asides：開かなかったファイルの説明、actions：読み込めたお知らせに足すボタン
+ */
+export function announce(news, { failures = [], damaged = [], asides = [], actions = [] }) {
+  if (failures.length > 1) notify('error', `${failures.length} 件のファイルを読み込めませんでした`, failures.map((each) => each.join('：')));
+  else if (failures.length) notify('error', `${failures[0][0]} を読み込めませんでした`, failures[0][1]);
+  if (damaged.length) notify('warning', '壊れているファイルがあります', damaged);
+  if (news.length) {
+    const { kind, lines, actions: own } = gather(news);
+    notify(asides.length ? 'warning' : kind, news.length === 1 ? '読み込みました' : `${news.length} 件のデータを読み込みました`, [...lines, ...asides], [...own, ...actions]);
+  } else if (asides.length) notify('warning', '読み込んでいないファイルがあります', asides);
 }
 
 /** ほかの DEM と重なっているときの、どちらを使うかの説明（重なっていなければ、空の文字） */
@@ -47,7 +62,7 @@ function photoNews(layer, loader, job) {
   if (grid.step > 1) notes.push(`広いため、1画素 ${short(data.rx)} m で表示します`);
   if (grid.gray) {
     notes.push('白黒の画像として読み込みました');
-    actions.push(['数値のデータとして読み直す', () => loader.readAsHeight(layer, job)]);
+    actions.push(['数値のデータとして読み直す', () => loader.reread(layer, { job, known: true, asHeight: true })]);
   }
   return { about: `写真・図面・${sizeOf(layer)}・1画素 ${short(grid.rx)} m`, notes, actions };
 }
@@ -63,8 +78,10 @@ function vectorNews(layer, loader, job, alone) {
   return { about: `${GEOMETRY_NAMES[layer.geometry]} ${num(layer.features.length)} 件・${getCrs(layer.epsg).short}`, notes, actions, isWarning: !!damage || told.length > 0 };
 }
 
+const tableNews = (layer, loader, job) => ({ about: `表（座標なし）・${num(layer.features.length)} 行`, notes: [], actions: [['座標を選んで、点として読み直す…', () => loader.reread(layer, { job: { ...job, table: null }, asks: true })]] });
+
 /** 加えたレイヤの、お知らせの内容 { name, about（ひとことの説明）, notes（注意や使い方）, actions, isWarning }。alone：.shp に付属のファイルが足りないか */
 export function newsOf(layer, loader, job, alone) {
-  const { about, ...news } = { dem: rasterNews, photo: photoNews, vector: vectorNews }[layer.type](layer, loader, job, alone);
+  const { about, ...news } = { dem: rasterNews, photo: photoNews, vector: vectorNews, table: tableNews }[layer.type](layer, loader, job, alone);
   return { name: layer.name, about: `${layer.name}：${about}`, ...news };
 }

@@ -24,7 +24,7 @@ export function convertBox([west, south, east, north], from, to) {
 }
 
 /** メートルのセルの大きさを、ほぼ同じなら切りのよい数に、そうでなければ3けたにそろえる */
-export function tidy(size) {
+function tidy(size) {
   const power = 10 ** Math.floor(Math.log10(size)), nice = TIDY.map((n) => n * power).find((n) => Math.abs(n / size - 1) < 0.03);
   return Number((nice ?? size).toPrecision(3));
 }

@@ -11,8 +11,9 @@ import { explain, Problem } from '../core/problem.js';
 import { DemLayer, kindByName } from '../layers/dem-layer.js';
 import { FeatureSet } from '../layers/feature-set.js';
 import { PhotoLayer } from '../layers/photo-layer.js';
+import { TableLayer } from '../layers/table-layer.js';
 import { GEOMETRY_NAMES, VectorLayer } from '../layers/vector-layer.js';
-import { readCsv } from './csv.js';
+import { readCsv, readTable } from './csv.js';
 import { readDbf } from './dbf.js';
 import { readGeoJson } from './geojson.js';
 import { readKml } from './kml.js';
@@ -180,7 +181,7 @@ export async function sortOut(entries, withTexts = entries.every(({ file }) => e
 }
 
 /**
- * 仕分けた1組を読み込んで、レイヤの一覧にする（GeoJSON と KML は、点・線・面が混ざっていると複数になる）。CSV の job には、読み方の設定 table と座標系 epsg も要る。
+ * 仕分けた1組を読み込んで、レイヤの一覧にする（GeoJSON と KML は、点・線・面が混ざっていると複数になる）。CSV の job には、読み方の設定 table（X と Y が空なら、座標のない表にする）と、座標系 epsg も要る。
  * onProgress(文, 0〜1)、signal：中止の合図、maxSize：グラフィック機能が扱える1辺のセル数、asHeight：ラスタを、写真ではなく高さとして読むか（省略すると、名前や中身から見分ける）
  */
 export async function loadJob(job, options) {
@@ -247,9 +248,13 @@ async function loadKml({ file, source }, progress) {
 
 async function loadCsv({ file, source, table, epsg }, progress) {
   progress.onProgress('表を読み込んでいます', 0.2);
-  const bytes = new Uint8Array(await file.arrayBuffer()), { fields, features, note } = await readCsv(bytes, table, epsg, progress);
-  const data = new FeatureSet({ geometry: 'point', fields, features, encoding: table.encoding, notes: note ? [note] : [] }, epsg, { ...source, table });
-  const layer = new VectorLayer(baseName(file.name), data);
+  const bytes = new Uint8Array(await file.arrayBuffer()), name = baseName(file.name), { encoding } = table, origin = { ...source, table };
+  if (!table.x) {
+    const { fields, rows } = await readTable(bytes, progress, table);
+    return [new TableLayer(name, { fields, features: rows.map((values) => ({ values })), encoding, source: origin })];
+  }
+  const { fields, features, note } = await readCsv(bytes, table, epsg, progress);
+  const layer = new VectorLayer(name, new FeatureSet({ geometry: 'point', fields, features, encoding, notes: note ? [note] : [] }, epsg, origin));
   layer.style.heightField = table.z;
   return [layer];
 }

@@ -77,7 +77,7 @@ export function outsideOf(epsg, project) {
 }
 
 /** できあがる大きさの見込み */
-export const sizeText = (out) => `${num(out.w)} × ${num(out.h)} セル・圧縮前で ${bytes(bytesOf(out))}`;
+export const sizeText = (out) => `${num(out.w)} × ${num(out.h)} セル・圧縮型（圧縮前：${bytes(bytesOf(out))}）`;
 /** 大きすぎるときの、理由（よければ空）。advice：小さくする方法 */
 export function sizeProblem(out, advice) {
   const count = out.w * out.h;

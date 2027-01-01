@@ -20,7 +20,8 @@ export function buildPropertyPanel({ project, view, results, commands, loader, p
   let sync = null;             // 見た目の設定が変わったとき、表示中の入力欄をそろえる関数
 
   const render = () => {
-    const isMany = project.picked.length > 1, layer = isMany ? null : project.selected, hasLabels = layer?.type === 'vector', shown = tab === 'labels' && !hasLabels ? 'style' : tab;
+    const isMany = project.picked.length > 1, layer = isMany ? null : project.selected, hasLabels = layer?.type === 'vector', hasStyle = layer?.type !== 'table';
+    const shown = !hasStyle && ['style', 'labels'].includes(tab) ? 'info' : tab === 'labels' && !hasLabels ? 'style' : tab;
     sync = null;
     const body = h('div.property-body', { role: 'tabpanel' });
     if (shown === 'result') body.append(...results.body());
@@ -39,7 +40,7 @@ export function buildPropertyPanel({ project, view, results, commands, loader, p
       body.append(...[...form.nodes, styleFileBox(layer, project, notify)].filter(Boolean));
       sync = form.sync;
     }
-    host.replaceChildren(h('div.tabs', { role: 'tablist' }, TABS.filter(([id]) => (id === 'labels' ? hasLabels : id === 'part' ? paper.isOpen : id !== 'result' || !paper.isOpen)).map(([id, label]) => h('button', {
+    host.replaceChildren(h('div.tabs', { role: 'tablist' }, TABS.filter(([id]) => (id === 'labels' ? hasLabels : id === 'style' ? hasStyle : id === 'part' ? paper.isOpen : id !== 'result' || !paper.isOpen)).map(([id, label]) => h('button', {
       type: 'button', role: 'tab', 'aria-selected': String(id === shown), onclick: () => show(id),
     }, label))), body);
     sync?.();

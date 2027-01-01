@@ -48,5 +48,7 @@ export class Group extends LayerNode {
   }
 }
 
-/** 地図に描くレイヤか（グループと、ファイルの見つからないレイヤは違う） */
-export const isDrawn = (node) => !!node && !['group', 'missing'].includes(node.type);
+/** 地図に描くレイヤか（グループと、ファイルの見つからないレイヤ、表は違う） */
+export const isDrawn = (node) => !!node && !['group', 'missing', 'table'].includes(node.type);
+/** 地物か行を持つレイヤか（点・線・面と、表） */
+export const hasRows = (node) => ['vector', 'table'].includes(node?.type);

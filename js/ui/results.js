@@ -94,9 +94,10 @@ export class Results extends Emitter {
       this.found = this.#hits[+chooser.value];
       this.emit('change');
     } }, this.#hits.map((hit, i) => option(i, `${i + 1}/${this.#hits.length}　${hit.layer.name} の ${hit.layer.features.indexOf(hit.feature) + 1} 番`, hit.feature === feature))) : null;
-    const title = h('p.result-title', {}, h('span.swatch', { style: `background:${layer.colorOf(feature)}` }), h('strong', {}, layer.name), ` ${GEOMETRY_NAMES[geometry]} ${number} 番`);
+    const title = h('p.result-title', {}, geometry ? h('span.swatch', { style: `background:${layer.colorOf(feature)}` }) : null, h('strong', {}, layer.name), geometry ? ` ${GEOMETRY_NAMES[geometry]} ${number} 番` : ` ${number} 行目`);
     const attributes = layer.fields.map(({ name }, k) => [name, String(feature.values[k] ?? '')]);
     const attributeNodes = [h('h3', {}, '属性'), attributes.length ? table(attributes, 'table.info') : h('p.small', {}, '属性がありません。')];
+    if (!geometry) return [title, ...attributeNodes];                 // 表の行
     if (!feature.shape) return [title, h('p.small', {}, '図形がありません。'), ...attributeNodes];
 
     const result = measureShape(geometry, feature.shape, terrain, settings.span), rows = [['使った DEM', terrain.name], ...resultRows(result)];

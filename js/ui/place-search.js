@@ -24,7 +24,7 @@ export function searchPlaces(app) {
     for (const each of relation.options) {
       const { label, needs } = RELATIONS[each.value];
       each.disabled = !!needs && kinds[needs] !== 'polygon';
-      each.textContent = each.disabled ? `${label}（${needs === 'base' ? '基準' : '選ぶ側'}が面のとき）` : label;
+      each.textContent = each.disabled ? `${label}（${needs === 'base' ? '基準のレイヤ' : '入力レイヤ'}が面のとき）` : label;
     }
     if (relation.selectedOptions[0].disabled) relation.value = 'meets';
     reachRow.hidden = relation.value !== 'near';
@@ -40,10 +40,10 @@ export function searchPlaces(app) {
   };
   sync();
   openSearch({ ...FRAME, read: () => ({ layer: target.layer, start }), nodes: [
-    searchField('選ぶレイヤ', target.input),
+    searchField('入力レイヤ', target.input, 'この中から、条件に合う地物を選びます。'),
     searchField('空間関係', relation, '交差する：少しでも重なるか、触れているもの。', '中に含まれる：基準の面の中に、すっぽり入っているもの（縁に触れていてもよい）。', '中に含む：基準の地物を、すっぽり含む面。', '一定の距離以内：一番近い所どうしが、決めた距離より近いもの（水平距離）。'),
     reachRow,
-    searchField('基準のレイヤ', base.input, '基準の地物のどれか1つと、その関係にあるものを選びます。', '選ぶレイヤと同じレイヤにすると、同じレイヤの、ほかの地物との関係を調べます（となり合う小班を探すなど）。'),
+    searchField('基準のレイヤ', base.input, '基準の地物のどれか1つと、その関係にあるものを選びます。', '入力レイヤと同じレイヤにすると、同じレイヤの、ほかの地物との関係を調べます（となり合う小班を探すなど）。'),
     onlyRow,
   ] }, app);
 }

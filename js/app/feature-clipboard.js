@@ -14,10 +14,10 @@ export class FeatureClipboard {
   get isEmpty() { return !this.#held; }
 
   copy(layer, features) {
-    const names = layer.fields.map((field) => field.name);
-    this.#held = { geometry: layer.geometry, epsg: this.project.epsg, names, items: features.map(({ shape, values }) => ({ shape, values: names.map((_, k) => values[k] ?? null) })) };
-    putText(rowsText([names, ...this.#held.items.map(({ values }) => values.map(showValue))]));
-    notify('success', `${features.length} 件の地物をコピーしました`);
+    const { geometry } = layer, names = layer.fields.map((field) => field.name), items = features.map(({ shape, values }) => ({ shape, values: names.map((_, k) => values[k] ?? null) }));
+    this.#held = geometry ? { geometry, epsg: this.project.epsg, names, items } : null;               // 表の行は、表計算ソフトに貼り付けるだけ
+    putText(rowsText([names, ...items.map(({ values }) => values.map(showValue))]));
+    notify('success', `${features.length} ${geometry ? '件の地物' : '行'}をコピーしました`);
   }
 
   /** 編集中のレイヤに貼り付けて、選ぶ（場所はそのまま。属性は、同じ名前のフィールドに入る） */

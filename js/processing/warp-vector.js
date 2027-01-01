@@ -4,7 +4,7 @@ import { num } from '../core/format.js';
 import { mapPoints } from '../core/geometry.js';
 import { GEOMETRY_NAMES } from '../layers/vector-layer.js';
 import { placeProblem } from './areas.js';
-import { FORMAT, heightNote, vectorItems, vectorSet } from './vectors.js';
+import { FORMAT, heightNote, renamedNote, vectorItems, vectorSet } from './vectors.js';
 import { fromOf, tagOf, targetOf } from './warp-raster.js';
 
 export const warpVector = {
@@ -19,8 +19,8 @@ export const warpVector = {
     FORMAT,
     { id: 'name', type: 'name', label: ({ vector }) => (vector?.layers.length > 1 ? '名前のうしろに付ける文字' : '名前'), value: ({ vector, to }) => (vector ? `${vector.layers.length > 1 ? '' : vector.name}_${tagOf(to)}` : '') },
   ],
-  note: ({ vector: { layers, features } }) => [layers.length > 1 ? layers.map((layer) => `${layer.name}：${GEOMETRY_NAMES[layer.geometry]} ${num(layer.features.length)} 件`).join('\n') : `${GEOMETRY_NAMES[layers[0].geometry]} ${num(features.length)} 件`,
-    heightNote(layers)].filter(Boolean).join('\n'),
+  note: ({ vector: { layers, features }, format }) => [layers.length > 1 ? layers.map((layer) => `${layer.name}：${GEOMETRY_NAMES[layer.geometry]} ${num(layer.features.length)} 件`).join('\n') : `${GEOMETRY_NAMES[layers[0].geometry]} ${num(features.length)} 件`,
+    ...(format === 'shp' ? new Set(layers.flatMap(({ data, fields, features: own }) => renamedNote({ encoding: data.encoding, fields, rows: own.map(({ values }) => values) }).split('\n'))) : []), heightNote(layers)].filter(Boolean).join('\n'),
   check({ vector: { layers }, from, to }) {
     if (layers.every((layer) => fromOf(layer, from) === to)) return '変換元と変換先が、同じ座標系です。「変換先の座標系」を選んでください。';
     return layers.map((layer) => layer.sourceExtent && placeProblem(layer.sourceExtent, fromOf(layer, from))).find(Boolean) || '';

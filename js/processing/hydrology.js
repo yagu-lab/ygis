@@ -9,6 +9,7 @@ import { encodeLayer } from '../io/export-layer.js';
 import { FeatureSet } from '../layers/feature-set.js';
 import { VectorLayer } from '../layers/vector-layer.js';
 import { paletteClasses } from '../map/color-ramps.js';
+import { FORMAT as SHARED } from './vectors.js';
 
 const RATIONAL = 360;                            // 合理式：最大流量 m³/s ＝ 流出係数 × 雨の強さ mm/h × 集水面積 ha ÷ 360
 
@@ -65,7 +66,7 @@ export const dischargeOf = (area, { rain, runoff }) => runoff * rain * (area / 1
 /** 流量を求める設定が、そろっているか */
 export const hasDischarge = ({ discharge, rain, runoff }) => discharge && rain > 0 && runoff > 0;
 
-const FORMAT = { id: 'format', type: 'choice', label: 'ファイル形式', value: 'shp', forgets: true, options: () => [['shp', 'シェイプファイル'], ['geojson', 'GeoJSON']] };
+const FORMAT = { ...SHARED, forgets: true };    // いつも、シェイプファイルから始める
 
 /** まだ使っていない名前 */
 function freshName({ layers }, base) {
@@ -135,7 +136,7 @@ export function gradesOf(links) {
 /** 「谷線」の小窓で見ている谷線を、レイヤにする。found = { links, bridged, total（gradesOf の全体のまとめ）, name（もとの DEM の名前） } */
 export const streamsTool = (project, { links, bridged, total, name }) => ({
   id: 'streams', label: '谷線を保存',
-  parameters: [{ id: 'name', type: 'name', label: '名前', value: () => freshName(project, `${name}_谷線`) }, FORMAT],
+  parameters: [{ id: 'name', type: 'name', label: '名前', value: () => freshName(project, `${name}_stream`) }, FORMAT],
   async run(values) {
     const most = highestOrder(links);
     return { sets: [{ ...setOf(values, tableOf(links, project.epsg), streamLook(most)), expanded: most > 1 }], summary: `${num(total.count)} 本（${num(links.length)} 区間）・延長 ${num(total.length)} m${bridgeNote(bridged)}` };
@@ -150,7 +151,7 @@ function basinSets(values, basins, { fields, origins, under = null }, { settings
   const all = [...(hasId ? [] : [{ name: 'ID', type: 'N', length: 10, decimals: 0 }]), ...kept.map(({ field }) => field), ...specs.map(fieldOf)];
   const rows = basins.map((basin, i) => [...(hasId ? [] : [i + 1]), ...kept.map(({ k }) => origins[i].values[k] ?? null), ...readAll(specs, basin)]);
   const area = { geometry: 'polygon', epsg, fields: all, rows, shapes: basins.map(({ rings }) => [rings]) };
-  return [{ ...setOf(values, area, basinLook), under }, ...(values.outlets ? [setOf({ ...values, suffix: '_流出口' }, { ...area, geometry: 'point', shapes: basins.map(({ place }) => [place]) }, outletLook)] : [])];
+  return [{ ...setOf(values, area, basinLook), under }, ...(values.outlets ? [setOf({ ...values, suffix: '_outlet' }, { ...area, geometry: 'point', shapes: basins.map(({ place }) => [place]) }, outletLook)] : [])];
 }
 
 const basinParameters = (project, base, outlets) => [{ id: 'name', type: 'name', label: '名前', value: () => freshName(project, base) }, FORMAT, { id: 'outlets', type: 'check', label: '流出口の点も、レイヤにする', value: outlets }];
@@ -159,20 +160,20 @@ function outcomeOf(basins, { isCut: isInRange }, left = 0) {
   const cut = basins.filter(({ isCut }) => isCut).length, holed = basins.filter(({ isHoled }) => isHoled).length;
   return {
     summary: `${num(basins.length)} か所${cut ? `（${isInRange ? '解析範囲' : 'DEM '}の端に掛かる所 ${num(cut)}）` : ''}${left ? `・範囲外の点 ${num(left)}` : ''}${bridgeNote(Math.max(...basins.map(({ bridged }) => bridged)))}`,
-    warning: holed > 0 && ['集水面積が違うことがあります', `${num(holed)} か所が、${HOLED}属性の「DEM端」が「隙間」の地点です。細長い隙間は、「新規ラスタモザイク」で補えます。`],
+    warning: holed > 0 && `${num(holed)} か所が、${HOLED}属性の「DEM端」が「隙間」の地点です。細長い隙間は、「新規ラスタモザイク」で補えます。`,
   };
 }
 
 /** 地図のクリックで求めた集水域 basins を、レイヤにする */
 export const keepTool = (hydrology, project, basins) => ({
-  id: 'basins', label: '集水域を保存', parameters: basinParameters(project, '集水域', true),
+  id: 'basins', label: '集水域を保存', parameters: basinParameters(project, [hydrology.source?.name, 'basin'].filter(Boolean).join('_'), true),
   run: async (values) => ({ sets: basinSets(values, basins, { fields: [], origins: basins.map(() => ({ values: [] })) }, hydrology, project.epsg), ...outcomeOf(basins, hydrology) }),
 });
 
 /** 点のレイヤ layer の、すべての点の集水域を作る。もとの点の属性は、そのまま引き継ぐ。地物を選んであれば、選んだ点だけにもできる */
 export function batchTool(hydrology, project, layer, selection) {
   const chosen = selection.layer?.data === layer.data ? selection.features : new Set(), isPart = chosen.size > 0 && chosen.size < layer.features.length;
-  const [name, ...others] = basinParameters(project, `${layer.name}_集水域`, false);
+  const [name, ...others] = basinParameters(project, `${layer.name}_basin`, false);
   return {
     id: 'batch', label: '集水域を一括で作成',
     parameters: [name, ...(isPart ? [{ id: 'part', type: 'check', label: `選択した地物だけ（${num(chosen.size)} 点）`, value: true }] : []), ...others],

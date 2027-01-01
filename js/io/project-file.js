@@ -63,7 +63,7 @@ export function decodeProject(text) {
   if (data.format > FORMAT) throw new Problem(`新しい版の YGIS（Ver.${data.version}）で保存されたファイルです。ページを再読み込みしてください。`);
   tidy(data);
   if (!isPlane(data.epsg)) {
-    if (data.layers.length) throw new Problem('座標系の記録を読み取れませんでした。');
+    if (data.layers.some(isPlaced)) throw new Problem('座標系の記録を読み取れませんでした。');
     data.epsg = null;
   }
   const version = parseFloat(data.version);
@@ -79,7 +79,9 @@ export function decodeProject(text) {
 const isObject = (value) => typeof value === 'object' && !!value;
 const isView = (view) => [view?.target?.e, view?.target?.n, view?.metersPerPixel, ...(view?.mode === '3d' ? [view.pitch, view.azimuth] : [])].every(Number.isFinite) && view.metersPerPixel > 0;
 /** レイヤかグループとして、読み取れる記録か */
-const isNode = (node) => isObject(node) && (node.type === 'group' || (node.type === 'tile' ? typeof node.url === 'string' : node.type === 'flow' ? !!node.grounds?.length && node.grounds.every?.((uid) => typeof uid === 'string') : ['dem', 'photo', 'vector'].includes(node.type) && !!node.source?.files?.length && node.source.files.every?.((file) => typeof file?.name === 'string')));
+const isNode = (node) => isObject(node) && (node.type === 'group' || (node.type === 'tile' ? typeof node.url === 'string' : node.type === 'flow' ? !!node.grounds?.length && node.grounds.every?.((uid) => typeof uid === 'string') : ['dem', 'photo', 'vector', 'table'].includes(node.type) && !!node.source?.files?.length && node.source.files.every?.((file) => typeof file?.name === 'string')));
+/** 座標のあるもの（表のほか）か、それを含むグループか */
+const isPlaced = ({ type, children }) => (type === 'group' ? children.some(isPlaced) : type !== 'table');
 
 /** 壊れた記録（途中で切れた、手で書きかえた など）でも、読み取れるところだけで開けるようにする。data.lost：除いたレイヤの数 */
 function tidy(data) {

@@ -1,8 +1,8 @@
 /** 編集の小窓 */
 import { num } from '../core/format.js';
-import { NAME_BYTES } from '../io/dbf.js';
+import { isLongName, nameLimit } from '../io/dbf.js';
 import { canChooseFolder } from '../io/save-file.js';
-import { encodeText, fitsSjis } from '../io/text.js';
+import { fitsSjis } from '../io/text.js';
 import { GEOMETRY_NAMES, isNumeric } from '../layers/vector-layer.js';
 import { CANCEL, openDialog, option, segmented } from './dialog.js';
 import { crsOptions, encodingOptions, lastCrs } from './dialogs.js';
@@ -10,16 +10,15 @@ import { h } from './dom.js';
 import { info } from './info.js';
 import { FIELD_TYPES, fieldInput, fitValue, showValue } from './field-input.js';
 import { icon } from './icons.js';
-import { savePlace } from './save-place.js';
+import { PICKING, savePlace } from './save-place.js';
 
 const problemLine = () => h('p.problem', { role: 'alert' });
 
 /** フィールド名として使えない理由（使えるなら空）。others：ほかのフィールドの名前、encoding：ファイルの文字コード（漢字1文字は、UTF-8 で半角3つ分、Shift_JIS で2つ分） */
 export function fieldNameProblem(name, others, encoding = 'utf-8') {
-  const isSjis = encoding === 'shift_jis';
   if (!name) return 'フィールド名を入れてください。';
-  if (isSjis && !fitsSjis(name)) return `「${name}」に、Shift_JIS では書けない文字があります。`;
-  if (encodeText(name, isSjis ? encoding : 'utf-8').length > NAME_BYTES) return `「${name}」は長すぎます（半角${NAME_BYTES}文字・漢字${isSjis ? 5 : 3}文字まで）。`;
+  if (encoding === 'shift_jis' && !fitsSjis(name)) return `「${name}」に、Shift_JIS では書けない文字があります。`;
+  if (isLongName(name, encoding)) return `「${name}」は長すぎます。${nameLimit(encoding)}までにしてください。`;
   return others.some((other) => other.toUpperCase() === name.toUpperCase()) ? `「${name}」は、すでにあります。` : '';
 }
 
@@ -61,7 +60,7 @@ const lengthInfo = () => info('長さと小数桁数', '半角で数えた文字
 export function askNewLayer({ epsg, create }) {
   const problem = problemLine(), place = savePlace('新しいレイヤ');
   // 文字コード・ジオメトリ型・座標系
-  let geometry = 'line';
+  let geometry = 'polygon';
   const kinds = segmented('ジオメトリ型', [['point', '● ポイント'], ['line', '╱ ライン'], ['polygon', '⬟ ポリゴン']], (value) => { geometry = value; kinds.sync(value); });
   kinds.sync(geometry);
   const encoding = h('select', {}, encodingOptions()), crsNote = h('p.small', { hidden: true }, '地図と違う座標系です。座標は、自動で変換して保存します。');
@@ -167,6 +166,7 @@ export function askSaveLayer(layer, obstacle) {
   return openDialog('レイヤ保存', [
     h('p', {}, `「${layer.name}」（${GEOMETRY_NAMES[layer.geometry]} ${num(layer.features.length)} 件）を保存します。`),
     h('p', {}, obstacle ? `元のファイルには上書きできません：${obstacle}` : `上書きするファイル：${layer.fileName}`),
+    canChooseFolder() && h('p', {}, '「フォルダへ保存…」では、選んだフォルダに、新しい .shp 一式を書き出します。', info('保存先のフォルダ', PICKING)),
   ], actions);
 }
 

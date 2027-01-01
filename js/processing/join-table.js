@@ -2,7 +2,7 @@
 import { num } from '../core/format.js';
 import { isNumeric } from '../layers/vector-layer.js';
 import { epsgOf } from './areas.js';
-import { crsProblem, FORMAT, heightNote, shortenedNote, sideBySide, vectorItems, vectorSet } from './vectors.js';
+import { crsProblem, FORMAT, heightNote, renamedNote, sideBySide, vectorItems, vectorSet } from './vectors.js';
 
 const SHOWN = 3;                                 // 一致しなかったキーを、説明に並べる数
 const SAMPLE = 2000;                             // キーの見当をつけるときに見る行の数
@@ -70,24 +70,31 @@ function joined({ vector, table, keys, columns }) {
   return kept.get(vector).value;
 }
 
+/** 属性のある、点・線・面のレイヤと、表のレイヤ（'source' の items） */
+const withFields = (project) => vectorItems(project).filter(({ layers: [{ fields }] }) => fields.length);
+const tableItems = ({ layers }) => layers.filter(({ type }) => type === 'table').map((layer) => ({ name: layer.name, layers: [layer] }));
+
 export const joinTable = {
   id: 'joinTable', group: 'ベクタ管理', label: 'テーブル結合', icon: 'joinTable', words: '属性 結合 ジョイン CSV Excel 台帳 キー 表 dbf',
-  hint: 'CSV などの表の項目を、林班・小班などのキーで、レイヤの属性に加えます（新しいファイルを作ります）',
-  given: ({ selected }) => (selected?.type === 'vector' ? { vector: [selected] } : {}),
+  hint: 'CSV などの表のフィールドを、林班・小班などのキーで、レイヤの属性に加えます（新しいファイルを作ります）',
+  given({ selected, layers }) {
+    const tables = selected?.type === 'table' ? [selected] : layers.filter(({ type }) => type === 'table');
+    return { ...(selected?.type === 'vector' && { vector: [selected] }), ...(tables.length === 1 && { table: tables }) };       // 表のレイヤが1つだけなら、それを相手にしておく
+  },
   parameters: [
-    { id: 'vector', type: 'source', label: '入力レイヤ', items: (project) => vectorItems(project).filter(({ layers: [{ fields }] }) => fields.length), file: 'shapes', one: true },
-    { id: 'table', type: 'source', label: '結合する表', blank: '表を選んでください', items: (project) => vectorItems(project).filter(({ layers: [{ fields }] }) => fields.length), file: 'tables', one: true,
-      info: ['結合する表', '「ファイル…」で、CSV・TSV・テキスト・.dbf を選べます（座標は要りません）。Excel の表は、Excel で「CSV」の形式にして保存してください。', 'ほかのレイヤの属性も、表として使えます。'] },
-    { id: 'keys', type: 'keys', label: 'キー（同じ値の行を探す項目）', of: ['vector', 'table'], guess: guessKeys, shown: ({ table }) => !!table,
-      info: ['キー', '林班と小班のように、組にすると1つに決まるときは、「キーを追加」で、2つ以上にします。', '前後の空白と、全角・半角は区別しません。どちらかが数値のフィールドのときは、数として比べます（「01」と 1 は同じ）。'] },
-    { id: 'columns', type: 'columns', label: '加える項目', of: 'table', except: 'keys', shown: ({ table }) => !!table },
+    { id: 'vector', type: 'source', label: '入力レイヤ', items: withFields, file: 'shapes', one: true },
+    { id: 'table', type: 'source', label: '結合する表', blank: '表を選んでください', items: (project) => [...tableItems(project), ...withFields(project)], file: 'tables', one: true,
+      info: ['結合する表', '座標のない CSV は、画面にドラッグ＆ドロップすると、表のレイヤになり、ここで選べます。「ファイル…」で、CSV・TSV・テキスト・.dbf を直接選ぶこともできます。', 'Excel の表は、Excel で「CSV」の形式にして保存してください。', 'ほかのレイヤの属性も、表として使えます。'] },
+    { id: 'keys', type: 'keys', label: 'キー（同じ値の行を探すフィールド）', of: ['vector', 'table'], sides: ['入力レイヤのキー', '結合する表のキー'], guess: guessKeys, shown: ({ table }) => !!table,
+      info: ['キー', '左側に入力レイヤの照合キーを、右側に結合する表の照合キーを選びます。この2つの値が同じ行を、結び付けます。', '林班と小班のように、組にすると1つに決まるときは、「キーを追加」で、2つ以上にします。', '前後の空白と、全角・半角は区別しません。どちらかが数値のフィールドのときは、数として比べます（「01」と 1 は同じ）。'] },
+    { id: 'columns', type: 'columns', label: '加えるフィールド', of: 'table', except: 'keys', shown: ({ table }) => !!table },
     FORMAT,
-    { id: 'name', type: 'name', label: '名前', value: ({ vector }) => (vector ? `${vector.name}_結合` : '') },
+    { id: 'name', type: 'name', label: '名前', value: ({ vector }) => (vector ? `${vector.name}_join` : '') },
   ],
   note(values) {
     const { matched, missing, repeats, ...rest } = joined(values), shown = [...new Set(missing.filter((key) => key))].slice(0, SHOWN).map((key) => key.replaceAll(GAP, '-'));
     return [`一致 ${num(matched)} 件・一致なし ${num(missing.length)} 件${shown.length ? `（${shown.join('、')}${shown.length < missing.length ? ' など' : ''}）` : ''}`,
-      repeats && `表に、キーの同じ行が ${num(repeats)} 行余分にあります。はじめの行の値を加えます。`, values.format === 'shp' && shortenedNote(rest), heightNote(values.vector.layers)].filter(Boolean).join('\n');
+      repeats && `表に、キーの同じ行が ${num(repeats)} 行余分にあります。はじめの行の値を加えます。`, values.format === 'shp' && renamedNote(rest), heightNote(values.vector.layers)].filter(Boolean).join('\n');
   },
   check: (values, project) => crsProblem(values.vector.layers, project) || (joined(values).matched ? '' : 'キーの値が、1件も一致しません。「キー」を選び直してください。'),
   async run({ format, name, ...values }, { project, onProgress }) {

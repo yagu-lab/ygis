@@ -72,7 +72,12 @@ export function readDbf(buffer, cpg = '') {
   return { fields: raw.map((field) => ({ name: toText(field.nameBytes), type: field.type, length: field.length, decimals: field.decimals })), records, encoding };
 }
 
-export const NAME_BYTES = 10;       // フィールド名の長さの上限（.dbf の決まり）
+const NAME_BYTES = 10;              // フィールド名の長さの上限（.dbf の決まり）
+/** フィールド名が、その文字コードで、上限より長いか */
+export const isLongName = (name, encoding) => encodeText(name, encoding).length > NAME_BYTES;
+/** フィールド名の長さの上限の、書き方と、その例 */
+export const nameLimit = (encoding) => `漢字${encoding === 'shift_jis' ? 5 : 3}文字（半角${NAME_BYTES}文字）`;
+export const nameExample = (encoding) => `例：兵庫県行政界 → ${encoding === 'shift_jis' ? '兵庫県行政' : '兵庫県'}`;
 /** 決まりより長い名前のうち、終わりを切ると意味が分からなくなるもの → 代わりの名前（水流・集水域解析のフィールド） */
 const SHORTER = {
   集水面積_m2: '面積_m2', 集水面積_ha: '面積_ha', 最高標高_m: '最高_m', 流出口標高_m: '出口_m', 比高差_m: '比高_m', 平均傾斜_deg: '傾斜_deg', 最遠流路長_m: '流路_m', スナップ距離_m: '移動_m',
@@ -121,7 +126,7 @@ function plan(field, values, encoding) {
 export function writtenNames(fields, encoding) {
   const used = new Set(), decoder = new TextDecoder(encoding);
   return fields.map(({ name: full }) => {
-    const name = encodeText(full, encoding).length > NAME_BYTES ? shortName(full) : full;
+    const name = isLongName(full, encoding) ? shortName(full) : full;
     let bytes = encodeText(name, encoding, NAME_BYTES);
     for (let k = 1; used.has(decoder.decode(bytes).toUpperCase()); k++) {
       const suffix = `_${k}`;
@@ -133,7 +138,7 @@ export function writtenNames(fields, encoding) {
   });
 }
 
-/** 短くなる名前 → [[元の名前, 書き出す名前]…] */
+/** 変わる名前 → [[元の名前, 書き出す名前]…] */
 export const renamedIn = (fields, names) => fields.flatMap(({ name }, k) => (name === names[k].name ? [] : [[name, names[k].name]]));
 
 /**
