@@ -6,7 +6,7 @@ import { folders } from '../io/folders.js';
 import { mainKind } from '../io/open-files.js';
 import { askConnection, askPlace, NOT_ITSELF } from './dialogs.js';
 import { h } from './dom.js';
-import { allowFiles, hasFiles } from './drag-source.js';
+import { hasFiles } from './drag-source.js';
 import { icon } from './icons.js';
 import { notify } from './messages.js';
 import { Tree } from './tree.js';
@@ -152,7 +152,7 @@ export function buildBrowserPanel({ connections, loader }) {
     h('span.divider'), tool('addTiles', '新しい XYZ 接続…', () => edit(null)));
   const note = h('p.tree-drop-note', { hidden: true }, 'フォルダは「お気に入り」に登録、ファイルは地図に追加');
   for (const node of [tools, tree.node]) {
-    node.addEventListener('dragover', (ev) => { if (hasFiles(ev)) { allowFiles(ev); note.hidden = false; } });
+    node.addEventListener('dragover', (ev) => { if (hasFiles(ev)) note.hidden = false; });
     node.addEventListener('dragleave', () => { note.hidden = true; });
     node.addEventListener('drop', (ev) => { note.hidden = true; takeFolders(ev); });
   }

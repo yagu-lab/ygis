@@ -35,7 +35,7 @@ import { AttributeTable } from './ui/attribute-table.js';
 import { buildBrowserPanel } from './ui/browser-panel.js';
 import { Docks } from './ui/docks.js';
 import { $ } from './ui/dom.js';
-import { allowFiles, hasFiles, hasSource, takeSource } from './ui/drag-source.js';
+import { hasFiles, hasSource, takeSource } from './ui/drag-source.js';
 import { buildHydrologyPanel } from './ui/hydrology-panel.js';
 import { icon } from './ui/icons.js';
 import { buildLayerPanel } from './ui/layer-panel.js';
@@ -220,7 +220,13 @@ function showProjectName(project, session) {
 
 /** ファイルを画面のどこに落としても読み込めるようにする（レイヤパネルの上なら、落とした位置に入る。js/ui/layer-panel.js）。ブラウザパネルのファイルや背景図は、地図に落としても加えられる */
 function acceptDrops(open) {
-  window.addEventListener('dragover', (ev) => { if (hasFiles(ev)) allowFiles(ev); });
+  for (const type of ['dragenter', 'dragover']) {       // 部品の境目を越えたとき（dragenter）にも答えないと、カーソルの「＋」が途切れる
+    window.addEventListener(type, (ev) => {
+      if (!hasFiles(ev)) return;
+      ev.preventDefault();
+      ev.dataTransfer.dropEffect = 'copy';
+    }, true);
+  }
   window.addEventListener('drop', async (ev) => {
     if (!hasFiles(ev)) return;
     ev.preventDefault();
@@ -239,4 +245,4 @@ try {
   $('fatal').hidden = false;
   $('fatalText').textContent = 'このブラウザでは、地形の描画に必要な機能（WebGL2）が使えません。最新の Chrome か Edge で開いてください。';
 }
-navigator.serviceWorker?.register('./sw.js?3', { updateViaCache: 'none' }).catch((error) => console.warn('オフライン用の準備ができませんでした', error));
+navigator.serviceWorker?.register('./sw.js?4', { updateViaCache: 'none' }).catch((error) => console.warn('オフライン用の準備ができませんでした', error));

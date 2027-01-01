@@ -18,12 +18,6 @@ export const hasSource = (ev) => !!current && ev.dataTransfer.types.includes(TYP
 /** Finder やエクスプローラーから、ファイルをドラッグしてきたか */
 export const hasFiles = (ev) => !!ev.dataTransfer?.types.includes('Files');
 
-/** ファイルを受け取れることを示す（カーソルに「＋」が付く） */
-export function allowFiles(ev) {
-  ev.preventDefault();
-  ev.dataTransfer.dropEffect = 'copy';
-}
-
 export function takeSource(ev, place = null) {
   ev.preventDefault();
   current(place);

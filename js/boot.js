@@ -14,7 +14,7 @@
 
   /** 再読み込みのとき、新しい版が届いていれば、それに移るよう sw.js に頼む。移ったら true（ほかにも YGIS の画面が開いていれば、移らない。閉じて開いたときは、sw.js がもう移っている） */
   const switchVersion = () => new Promise((resolve) => {
-    if (!workers?.controller?.scriptURL.endsWith('?3') || history.state || isForFile) {       // 0.65 までの sw.js は、答えない
+    if (!/\?[34]$/.test(workers?.controller?.scriptURL) || history.state || isForFile) {       // 0.65 までの sw.js は、答えない
       resolve(false);
       return;
     }

@@ -6,7 +6,7 @@
 import { num } from '../core/format.js';
 import { droppedFiles } from '../io/open-files.js';
 import { h } from './dom.js';
-import { allowFiles, hasFiles, hasSource, takeSource } from './drag-source.js';
+import { hasFiles, hasSource, takeSource } from './drag-source.js';
 import { icon } from './icons.js';
 import { rasterLegend, vectorLegend } from './legend.js';
 import { menuItems, onContextMenu, opensMenu } from './menu.js';
@@ -67,7 +67,6 @@ export function buildLayerPanel({ project, commands, editor, loader, layerMenu, 
   const keepOrSelect = (item) => { if (!project.picked.includes(item)) project.select(item); };
 
   const accepts = (ev) => hasFiles(ev) || hasSource(ev) || ev.dataTransfer.types.includes(DRAG_TYPE);
-  const allow = (ev) => { if (hasFiles(ev)) allowFiles(ev); else ev.preventDefault(); };
   /** 落とされたものを、place = { parent, index } に入れる */
   const drop = (ev, place) => {
     ev.stopPropagation();
@@ -150,7 +149,7 @@ export function buildLayerPanel({ project, commands, editor, loader, layerMenu, 
       ev.stopPropagation();
       clear();
       if (dragged.some((node) => node.type === 'group' && node.holds(item))) return;      // グループを、自分の中には入れられない
-      allow(ev);
+      ev.preventDefault();
       node.classList.add(`drop-${zoneOf(ev)}`);
     });
     node.addEventListener('dragleave', clear);
@@ -168,7 +167,7 @@ export function buildLayerPanel({ project, commands, editor, loader, layerMenu, 
   host.addEventListener('dragover', (ev) => {
     if (!accepts(ev)) return;
     ev.stopPropagation();
-    allow(ev);
+    ev.preventDefault();
     markEnd(true);
   });
   host.addEventListener('dragleave', () => markEnd(false));

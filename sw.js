@@ -18,12 +18,10 @@ const FILES = [...self.YGIS_FILES.start, ...self.YGIS_FILES.others];
 const WHOLE = './whole';        // 同じ版のファイルがひとそろいになった印（保存した中に、この名前で入れる）
 const byVersion = new Intl.Collator('en', { numeric: true }).compare;      // 保存分の名前を、版の番号の順に比べる
 
-let source = chooseCache();     // どの保存分のファイルを渡すか。画面を開くたびに選び直す
-
 self.addEventListener('install', (event) => {
   event.waitUntil(fill().then(() => {
     const { active } = self.registration;
-    if (active && !active.scriptURL.endsWith('?3')) self.skipWaiting();      // 0.65 までの sw.js（登録の名前が違う。js/main.js）からは、すぐに代わる。版が上がると、その場で新しいファイルを画面に渡す作りなので、開いている画面は、もう新しい版になっている
+    if (active && !active.scriptURL.endsWith(self.location.search)) self.skipWaiting();      // 登録の名前（js/main.js）が違う、前の sw.js からは、すぐに代わる。新しい名前で登録するのは新しい版の画面だけなので、開いている画面は、もう新しい版になっている
   }));
 });
 
@@ -107,8 +105,14 @@ async function fetchLatest(file) {
 
 /** アプリのファイル。保存したものがそろっていれば、それだけを使う。そろっていなければ、公開先から取り寄せる（届かなければ、保存したもの） */
 async function respond(request) {
-  const name = await source, saved = await caches.match(request, { cacheName: name ?? CACHE, ignoreSearch: true });
-  return saved && name && !IS_LOCAL ? saved : fetchLatest(request).catch(() => saved ?? fetch(request));
+  const { saved, isWhole } = await findSaved(request).catch(() => ({}));
+  return saved && isWhole && !IS_LOCAL ? saved : fetchLatest(request).catch(() => saved ?? fetch(request));
+}
+
+/** 保存したもの → { saved, isWhole（ひとそろいの中のものか） } */
+async function findSaved(request) {
+  const name = await source;
+  return { saved: await caches.match(request, { cacheName: name ?? CACHE, ignoreSearch: true }), isWhole: Boolean(name) };
 }
 
 /** サンプルデータ：1度取り寄せたら、保存したものを使う（途中で中止されたり、空きがなかったりして保存できなくても、今回の表示には影響しない） */
@@ -119,3 +123,10 @@ async function sampleFor(request) {
   if (response.ok) cache.put(request, response.clone()).catch(() => {});
   return response;
 }
+
+/*
+ * どの保存分のファイルを渡すか。画面を開くたびに選び直す。
+ *  ブラウザは、30 秒ほど用事がないと sw.js を休ませ、次に用事ができたときに、上から読み直す。画面を開いたまま、あとから読むファイル（計算の裏方など）は、ここで選んだものから渡す。
+ *  上の道具（findCaches など）を使うので、必ず、いちばん下に置く。
+ */
+let source = chooseCache();
