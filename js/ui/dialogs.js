@@ -101,12 +101,6 @@ export function askConnection(connection) {
 
 const fileList = (names) => h('ul.file-list', {}, names.map((name) => h('li', {}, name)));
 
-/** 元のファイルを開く許可を求める前の案内（ブラウザの確認画面は、ボタンを押した直後にしか出せない） */
-export const askPermission = (names) => openDialog('元のファイルを開きます', [
-  h('p', {}, '続けて出るブラウザの確認で、許可を選んでください。'),
-  fileList(names),
-], [['キャンセル', () => false], ['ファイルを開く', () => true, true]]);
-
 /** フォルダの登録で、ブラウザに断られる場所 */
 export const NOT_ITSELF = '「デスクトップ」「書類」「ダウンロード」「ホーム」そのものと、それより上の階層（Windows の C ドライブそのものなど）は、ブラウザの決まりで登録できません。その中のフォルダを選んでください。';
 /** 登録したフォルダを読む許可が、いつまで続くか */
@@ -124,13 +118,31 @@ export const askPlace = () => openDialog('お気に入りにフォルダを登�
   h('div.place-list', {}, PLACES.map(([place, name]) => h('button', { type: 'button', onclick: () => finish(place) }, name))),
 ], [CANCEL]);
 
+/** 題と説明のある、選ぶボタン */
+const choice = (title, about, onclick) => h('button', { type: 'button', onclick }, h('strong', {}, title), h('small', {}, about));
+
+/** 元のファイルを開く許可を求める前の案内（ブラウザの確認画面は、ボタンを押した直後にしか出せない）。names：許可のいるフォルダかファイルの名前 */
+export const askPermission = (names) => openDialog('元のファイルを開きます', [
+  h('p', {}, '続けて出るブラウザの確認で、許可を選んでください。', info('ブラウザの確認', 'ブラウザは、開き直したあと、許可がないと、前に開いたファイルも読めません。', HOW_LONG)),
+  fileList(names),
+], [['キャンセル', () => false], ['ファイルを開く', () => true, true]]);
+
+/** 登録したフォルダの中にない、いくつもの元のファイルを、どう許可するか → 'folder'（フォルダを登録して、まとめて）、'each'（1つずつ）、null（やめる）。problem：選んだフォルダで、足りなかったこと */
+export const askFiles = (names, problem) => openDialog('元のファイルを開きます', (finish) => [
+  problem ? h('p.problem', { role: 'alert' }, problem) : null,
+  h('div.place-list', {},
+    choice('フォルダを登録…', '上の階層のフォルダを1つ選ぶと、その下のファイルをまとめて開きます。次からは、確認が1回で済みます', () => finish('folder')),
+    choice('1つずつ許可', `ブラウザの確認が、${names.length} 回続くことがあります`, () => finish('each'))),
+  h('p', {}, '開くファイル', info('フォルダの登録', 'データをまとめている、上の階層のフォルダを選んでください。その下のどのフォルダのファイルも、まとめて開けます。', HOW_LONG, PICKING, NOT_ITSELF)),
+  fileList(names),
+], [CANCEL]);
+
 /**
  * .shp や .tif が1つだけ渡されたときの案内 → true（フォルダを登録する。登録済みなら、読み取りを許可する）、false（図形のみ開く）、null（やめる）
  * jobs：渡されたもの（open-files.js の sortOut の組）、folder：登録してあるフォルダの名前、problem：うまくいかなかった理由
  */
 export function askFolder(jobs, { folder, problem }) {
   const shapes = jobs.some(({ kind }) => kind === 'shp'), parts = shapes ? '属性・座標系' : '位置情報', name = jobs.length > 1 ? `${jobs.length} 件のファイル` : `${jobs[0].file.name} `;
-  const choice = (title, about, onclick) => h('button', { type: 'button', onclick }, h('strong', {}, title), h('small', {}, about));
   return openDialog(`${name}を開く`, (finish) => [
     problem ? h('p.problem', { role: 'alert' }, problem) : null,
     h('div.place-list', {},

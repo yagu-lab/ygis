@@ -7,8 +7,9 @@ import { findHandle, keepHandle } from '../io/handle-store.js';
 import { pickFiles, pickFromFolder, sortOut, UNREADABLE } from '../io/open-files.js';
 import { decodeProject, encodeProject, restoreNode } from '../io/project-file.js';
 import { chooseTarget, savedName, writeTarget } from '../io/save-file.js';
-import { askPermission, askRepair, askSave } from '../ui/dialogs.js';
+import { askRepair, askSave } from '../ui/dialogs.js';
 import { notify } from '../ui/messages.js';
+import { allowFile, allowFiles } from './file-access.js';
 import { fetchSample } from './open-samples.js';
 
 const RECENT = 'recent';                 // 前回のプロジェクトを覚えておく名前
@@ -92,11 +93,15 @@ export class Session extends Emitter {
 
   async openRecent() {
     const handle = await findHandle(RECENT);
+    if (handle) await this.openHandle(handle);
+  }
+
+  /** 参照から .ygis を開く（前回のプロジェクトと、ダブルクリックされたもの） */
+  async openHandle(handle) {
     try {
-      if (!handle || await handle.requestPermission({ mode: 'read' }) !== 'granted') return;
-      await this.loader.open([{ file: await handle.getFile(), handle }]);
+      if (await allowFile(handle)) await this.loader.open([{ file: await (await folders.reach(handle)).getFile(), handle }]);
     } catch (error) {
-      notify('error', `${this.recentName} を開けませんでした`, explain(error));
+      notify('error', `${handle.name} を開けませんでした`, explain(error));
     }
   }
 
@@ -138,13 +143,16 @@ export class Session extends Emitter {
       if (url || handles.length) found.set(key, { targets: [layer], handles, url, entry });
       else project.setDisplay(layer, { reason: 'この端末では、ファイルの場所が分かりません' });
     }
-    await this.#requestPermissions([...found.values()].flatMap((f) => f.handles.map((item) => item.handle)));
+    await allowFiles([...found.values()].flatMap((f) => f.handles.map((item) => item.handle)));
 
     const tasks = [];
     for (const { targets, handles, url, entry } of found.values()) {
       const failed = (reason) => targets.forEach((target) => project.setDisplay(target, { reason }));
       try {
-        const entries = url ? await fetchSample(url) : await Promise.all(handles.map(async ({ ref, handle }) => ({ ref, handle, file: await handle.getFile() })));
+        const entries = url ? await fetchSample(url) : await Promise.all(handles.map(async ({ ref, handle: kept }) => {
+          const handle = await folders.reach(kept);
+          return { ref, handle, file: await handle.getFile() };
+        }));
         const { jobs, broken } = await sortOut(entries), job = jobs.find((j) => (j.source.entry ?? '') === entry);
         if (job) tasks.push({ job, targets }); else failed(broken[0]?.[1] ?? 'ファイルの中身が変わっています');
       } catch (error) {
@@ -152,18 +160,6 @@ export class Session extends Emitter {
       }
     }
     return tasks;
-  }
-
-  /** まだ許可されていない参照について、開く許可を求める */
-  async #requestPermissions(handles) {
-    for (let before = Infinity; ;) {
-      const states = await Promise.all(handles.map((handle) => handle.queryPermission({ mode: 'read' })));
-      const waiting = handles.filter((_, i) => states[i] === 'prompt');
-      if (!waiting.length || waiting.length >= before) return;        // 1つも進まなければ、あきらめて修復に回す
-      before = waiting.length;
-      if (!await askPermission(waiting.map((handle) => handle.name))) return;
-      for (const handle of waiting) await handle.requestPermission({ mode: 'read' }).catch(() => null);
-    }
   }
 
   // ---- 修復 ----

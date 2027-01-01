@@ -9,11 +9,12 @@
   const ANSWER_MS = 5000;              // sw.js の返事が、これより遅ければ、いまの版で開く
   const SWITCHED = 'switched', MENDED = 'mended';      // もう切り替えた・取り直した印（history.state。開き直しても残る）。どちらも、1度だけにする
   const workers = navigator.serviceWorker;
+  const isForFile = location.search === '?file';      // .ygis のダブルクリックで開いた（manifest.json の file_handlers）。開き直すと、渡されたファイルをなくすので、切り替えは次のときにする
   const parsed = new Promise((resolve) => { document.addEventListener('DOMContentLoaded', resolve, { once: true }); });
 
   /** 再読み込みのとき、新しい版が届いていれば、それに移るよう sw.js に頼む。移ったら true（ほかにも YGIS の画面が開いていれば、移らない。閉じて開いたときは、sw.js がもう移っている） */
   const switchVersion = () => new Promise((resolve) => {
-    if (!workers?.controller?.scriptURL.endsWith('?3') || history.state) {       // 0.65 までの sw.js は、答えない
+    if (!workers?.controller?.scriptURL.endsWith('?3') || history.state || isForFile) {       // 0.65 までの sw.js は、答えない
       resolve(false);
       return;
     }
@@ -72,7 +73,7 @@
     await parsed;
     try {
       await startMain();
-      history.replaceState(null, '');
+      history.replaceState(null, '', location.pathname);
     } catch (error) {
       if (history.state !== MENDED && await mend().then(() => true, () => false)) return;
       tell(`起動できませんでした（${error.message}）。インターネットにつながる所で、もう一度開いてください。`);

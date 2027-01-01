@@ -12,16 +12,10 @@ export async function offerFolder(jobs, waiting) {
     const answer = await askFolder(group, { folder: known?.name, problem });
     if (!answer) return answer;
     const handles = group.map(({ source }) => source.files[0].handle), folder = known ?? await folders.pick(handles[0]);
-    if (known ? await folders.unlock(known) : await holdsAny(folder, handles)) {
+    if (known ? await folders.unlock(known) : folder && (await folders.inside(folder, handles)).length) {
       if (!known) await folders.add(folder);
       return true;
     }
     problem = folder && !known ? `選んだフォルダ「${folder.name}」の中に、${group[0].file.name} がありません。` : '';
   }
-}
-
-/** フォルダの中に、どれかのファイルが入っているか（フォルダを選ばなかったときは、いいえ） */
-async function holdsAny(folder, handles) {
-  for (const handle of handles) if (await folder?.resolve(handle)) return true;
-  return false;
 }

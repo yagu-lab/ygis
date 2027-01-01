@@ -158,6 +158,7 @@ function start() {
   }
   commands.refresh();
   countStart();
+  window.launchQueue?.setConsumer(({ files: [file] }) => { if (file) session.openHandle(file); });      // アプリとして入れてあるとき、ダブルクリックされた .ygis（manifest.json の file_handlers。1つずつ、新しい窓で開く）
 }
 
 function registerCommands(app) {

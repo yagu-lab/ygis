@@ -14,14 +14,17 @@ const KEY = 'favorites';
 class Folders extends Emitter {
   list = [];                             // お気に入り [{ key, name, handle, locked（読み取りの許可を、まだもらっていないか）, missing（見つからないか） }]
   #visited = [];                         // 今回の起動の間に選ばれたフォルダ
+  #loaded = null;                        // お気に入りを思い出す仕事
 
-  /** 前に登録したお気に入りを思い出す */
-  async load() {
+  /** 前に登録したお気に入りを思い出す（何度呼んでも、1度だけ） */
+  load() { return (this.#loaded ??= this.#recall()); }
+
+  async #recall() {
     const saved = await Promise.all(getSetting(KEY, []).map(async (item) => ({ ...item, handle: await findHandle(item.key) })));
     this.list = saved.filter(({ handle }) => handle);
     await Promise.all(this.list.map(async (item) => { item.locked = !await this.#isOpen(item.handle); }));
     this.emit('change');
-    return this.check();
+    this.check();
   }
 
   /** お気に入りのフォルダが、いまも見つかるかを確かめて、印（missing）を付け直す（許可をもらっていないものは、開くまで分からない） */
@@ -54,9 +57,13 @@ class Folders extends Emitter {
   /** フォルダを選んでもらう（取り消したときは null）。near：最初に開く場所（ファイルの参照なら、その入っているフォルダ。'desktop' など。省くと、前に選んだ所） */
   pick(near = '') { return window.showDirectoryPicker(near ? { startIn: near } : { id: 'ygis-folder' }).catch(unlessCancelled); }
 
-  /** お気に入りに加える → 加えた項目（すでにあれば、それ） */
+  /** お気に入りに加える → 加えた項目（すでにあれば、それ。選ばれたことで、読めるようになっている） */
   async add(handle) {
-    for (const item of this.list) if (await item.handle.isSameEntry(handle)) return item;
+    for (const item of this.list) {
+      if (!await item.handle.isSameEntry(handle)) continue;
+      await this.unlock(item.handle, false);
+      return item;
+    }
     const item = { key: `folder:${crypto.randomUUID()}`, name: handle.name, handle, locked: false };
     await keepHandle(item.key, handle);
     this.list = [...this.list, item];
@@ -80,6 +87,7 @@ class Folders extends Emitter {
 
   /** ファイルの入っているフォルダを、知っているフォルダの中から探す。下の階層は、いくら深くてもよい → { root（お気に入りなど。いくつもあれば、読み取りの許可があるもの）, path: [フォルダ名…, ファイル名], isOpen（許可があるか） }（なければ null） */
   async locate(file) {
+    await this.load();
     let closed = null;
     for (const root of [...this.list.map((item) => item.handle), ...this.#visited]) {
       const path = await root.resolve(file).catch(() => null);
@@ -89,11 +97,35 @@ class Folders extends Emitter {
     return closed;
   }
 
+  /** folder の中（下の階層も）にあるファイルの参照だけを選ぶ */
+  async inside(folder, handles) {
+    const paths = await Promise.all(handles.map((handle) => folder.resolve(handle).catch(() => null)));
+    return handles.filter((_, i) => paths[i]);
+  }
+
+  /** ファイルの参照を、入っているお気に入りのフォルダにまとめる → { roots：フォルダ（なるべく少ない数で）, loose：どのフォルダにも入っていない参照 } */
+  async cover(handles) {
+    await this.load();
+    const places = await Promise.all(this.list.map(async ({ handle }) => ({ handle, files: await this.inside(handle, handles) }))), roots = [];
+    for (let loose = handles; ;) {
+      const [best] = places.map(({ handle, files }) => ({ handle, files: files.filter((file) => loose.includes(file)) })).sort((a, b) => b.files.length - a.files.length);
+      if (!best?.files.length) return { roots, loose };
+      roots.push(best.handle);
+      loose = loose.filter((file) => !best.files.includes(file));
+    }
+  }
+
   /** locate の結果 → ファイルの入っているフォルダ（読み取りの許可がいる） */
   async parentIn({ root, path }) {
     let folder = root;
     for (const name of path.slice(0, -1)) folder = await folder.getDirectoryHandle(name);
     return folder;
+  }
+
+  /** 覚えていたファイルの参照 → 読める参照。許可がなければ、許可のあるフォルダからたどり直す（フォルダを許可しても、その前に取り出してあった参照は、許可のないままになる）。どちらもなければ、もとのまま */
+  async reach(handle) {
+    const place = await this.#isOpen(handle) ? null : await this.locate(handle);
+    return place?.isOpen ? (await this.parentIn(place)).getFileHandle(place.path.at(-1)) : handle;
   }
 
   /** locate の結果と同じフォルダにある、name と同じ名前の付属ファイル（フォルダを開けなければ、なし） */

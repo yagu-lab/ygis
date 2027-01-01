@@ -1,7 +1,7 @@
 /**
  * スプラッシュ画面：ページを開いたときに、ロゴの画像（assets/splash.jpg）を、短い時間だけ真ん中に出す。見た目は css/splash.css。
  *  アプリの部品を読み込む前から出すので、ほかの部品を使わずに、index.html のはじめで読み込む。
- *  画像が出てから SHOWN_MS たち、アプリの準備もできたら消える。準備が長引いている間は、下の棒を、ゆっくり進め続ける。クリックかキーで、すぐに閉じる。
+ *  画像が出てから SHOWN_MS たち、アプリの準備もできたら消える。準備が長引いている間は、下の棒を、ゆっくり進め続ける。クリックかキーか、小窓が開いたとき（.ygis をダブルクリックして起動し、許可を尋ねるなど）は、すぐに閉じる。
  */
 (() => {
   const SHOWN_MS = 2200;               // 画像が出てから、消え始めるまで（下の棒も、この時間で進む）
@@ -16,6 +16,7 @@
     if (isClosing) return;
     isClosing = true;
     window.removeEventListener('keydown', skip);
+    document.removeEventListener('beforetoggle', skip, true);
     splash.classList.add('closing');
     splash.animate({ opacity: [1, 0] }, { duration: ms, easing: 'ease-in-out', fill: 'forwards' }).onfinish = () => splash.remove();
   };
@@ -38,5 +39,6 @@
 
   splash.onclick = skip;
   window.addEventListener('keydown', skip);
+  document.addEventListener('beforetoggle', skip, true);
   show();
 })();

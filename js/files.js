@@ -9,7 +9,7 @@ self.YGIS_FILES = {
     './js/main.js',
     './js/app/choices.js', './js/app/commands-edit.js', './js/app/commands-hydrology.js', './js/app/commands-layer.js', './js/app/commands-layout.js',
     './js/app/commands-project.js', './js/app/companions.js', './js/app/digitizing.js', './js/app/editor.js', './js/app/export-geopdf.js',
-    './js/app/export-layout.js', './js/app/export-raster.js', './js/app/feature-clipboard.js', './js/app/flow-range.js', './js/app/hydrology.js',
+    './js/app/export-layout.js', './js/app/export-raster.js', './js/app/feature-clipboard.js', './js/app/file-access.js', './js/app/flow-range.js', './js/app/hydrology.js',
     './js/app/layer-crs.js', './js/app/layer-encoding.js', './js/app/load-news.js', './js/app/loader.js', './js/app/map-tools.js', './js/app/menus.js', './js/app/open-samples.js',
     './js/app/raster-kind.js', './js/app/run-export.js', './js/app/run-tool.js', './js/app/save-layer.js', './js/app/session.js', './js/app/stream-preview.js',
     './js/app/style-files.js', './js/app/water-flow.js',
