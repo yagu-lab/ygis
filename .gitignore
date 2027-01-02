@@ -29,3 +29,71 @@ PWAビューア/
 
 # 動作を確かめるための、大きなデータの一時置き場（終わったら中身ごと消す）
 test-local-data/
+
+# 業務データ（どのフォルダに置いても送らない。付属のサンプル sample/sample_… だけは公開する）
+*.tif
+*.tiff
+*.tfw
+*.shp
+*.shx
+*.dbf
+*.prj
+*.cpg
+*.sbn
+*.sbx
+*.qpj
+*.qml
+*.gpkg
+*.geojson
+*.kml
+*.kmz
+*.csv
+*.tsv
+*.zip
+*.ygis
+!sample/sample_*
+
+# 直下に置いた写真・画面の画像・スタイルファイル（アプリの画像は assets/ と icons/ にある）
+/*.jpg
+/*.jpeg
+/*.png
+/*.heic
+/*.yml
+
+# 資料・原稿
+*.pdf
+*.doc
+*.docx
+*.xls
+*.xlsx
+*.ppt
+*.pptx
+pwa-stats-viewer*
+アプリ変更メモ*
+取扱説明書*
+パンフレット*
+CLAUDE*.md
+
+# 控え・一時ファイル
+*.bak
+*.bak.*
+*.orig
+*.tmp
+*.swp
+*~
+~$*
+*のコピー*
+*コピー.*
+* copy*
+*_backup*
+
+# パソコンや編集ソフトが自動で作るもの・秘密の設定
+._*
+Thumbs.db
+ehthumbs.db
+[Dd]esktop.ini
+.vscode/
+.idea/
+.obsidian/
+.env
+.env.*
